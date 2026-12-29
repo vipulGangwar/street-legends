@@ -57,6 +57,10 @@ export class Vehicle {
   }
 
   private buildMesh(): void {
+    if (this.kind === 'taxi') {
+      this.buildAutoRickshawMesh();
+      return;
+    }
     const bodyMat = new THREE.MeshStandardMaterial({
       color: this.colorHex,
       roughness: 0.3,
@@ -93,16 +97,6 @@ export class Vehicle {
       );
       stripe.position.set(0, 0.68, -0.05);
       this.mesh.add(stripe);
-    }
-
-    // Taxi checker band
-    if (this.kind === 'taxi') {
-      const sign = new THREE.Mesh(
-        new THREE.BoxGeometry(0.6, 0.22, 0.34),
-        new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffe066, emissiveIntensity: 0.4 })
-      );
-      sign.position.set(0, 0.36 + chassisH + 0.64, 0.1);
-      this.mesh.add(sign);
     }
 
     // Cabin / greenhouse
@@ -212,6 +206,138 @@ export class Vehicle {
       this.mesh.add(w);
       this.wheels.push(w);
     }
+  }
+
+  private buildAutoRickshawMesh(): void {
+    const greenMat = new THREE.MeshStandardMaterial({
+      color: 0x0f7a44,
+      roughness: 0.42,
+      metalness: 0.25,
+    });
+    const yellowMat = new THREE.MeshStandardMaterial({
+      color: 0xffc824,
+      roughness: 0.4,
+      metalness: 0.2,
+    });
+    const canopyMat = new THREE.MeshStandardMaterial({
+      color: 0x1b1e23,
+      roughness: 0.78,
+    });
+    const seatMat = new THREE.MeshStandardMaterial({ color: 0x4b2e22, roughness: 0.85 });
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: 0x8ecae6,
+      roughness: 0.15,
+      metalness: 0.5,
+      transparent: true,
+      opacity: 0.72,
+    });
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x2b2d42, metalness: 0.6, roughness: 0.4 });
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x181a1f, roughness: 0.92 });
+    const rimMat = new THREE.MeshStandardMaterial({ color: 0xd9dde5, roughness: 0.35, metalness: 0.6 });
+
+    // Lower green body floor & rear engine cowling
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(1.42, 0.42, 2.3), greenMat);
+    floor.position.set(0, 0.46, -0.18);
+    floor.castShadow = true;
+    floor.receiveShadow = true;
+    this.mesh.add(floor);
+
+    const rearPanel = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.58, 0.92), greenMat);
+    rearPanel.position.set(0, 0.88, -0.86);
+    rearPanel.castShadow = true;
+    this.mesh.add(rearPanel);
+
+    // Classic yellow mid-band stripe
+    const band = new THREE.Mesh(new THREE.BoxGeometry(1.46, 0.18, 2.32), yellowMat);
+    band.position.set(0, 0.68, -0.18);
+    this.mesh.add(band);
+
+    // Front nose cowl (tapered Indian tuk-tuk front)
+    const nose = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.78, 0.72), greenMat);
+    nose.position.set(0, 0.74, 1.05);
+    nose.castShadow = true;
+    this.mesh.add(nose);
+
+    const noseStripe = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.22, 0.74), yellowMat);
+    noseStripe.position.set(0, 0.98, 1.05);
+    this.mesh.add(noseStripe);
+
+    // Sloped front windshield
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.16, 0.56, 0.08), glassMat);
+    windshield.position.set(0, 1.38, 0.96);
+    windshield.rotation.x = -0.22;
+    this.mesh.add(windshield);
+
+    // Side canopy frame poles
+    for (const sx of [-0.66, 0.66]) {
+      for (const sz of [0.85, -0.1, -1.18]) {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.92, 6), poleMat);
+        pole.position.set(sx, 1.24, sz);
+        this.mesh.add(pole);
+      }
+    }
+
+    // Black canvas roof canopy with yellow rounded crest
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.44, 0.2, 2.35), canopyMat);
+    roof.position.set(0, 1.72, -0.12);
+    roof.castShadow = true;
+    this.mesh.add(roof);
+
+    const roofCrest = new THREE.Mesh(new THREE.BoxGeometry(1.22, 0.1, 2.1), yellowMat);
+    roofCrest.position.set(0, 1.84, -0.12);
+    this.mesh.add(roofCrest);
+
+    // Passenger bench & driver seat inside open sides
+    const rearSeat = new THREE.Mesh(new THREE.BoxGeometry(1.26, 0.22, 0.56), seatMat);
+    rearSeat.position.set(0, 0.78, -0.78);
+    this.mesh.add(rearSeat);
+
+    const frontSeat = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.2, 0.42), seatMat);
+    frontSeat.position.set(0, 0.76, 0.28);
+    this.mesh.add(frontSeat);
+
+    // Single round classic yellow/warm headlamp
+    const hl = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.16, 0.16, 0.12, 12),
+      new THREE.MeshBasicMaterial({ color: 0xfff3b0 })
+    );
+    hl.rotation.x = Math.PI / 2;
+    hl.position.set(0, 0.86, 1.44);
+    this.mesh.add(hl);
+
+    // Rear brake lights
+    for (const sx of [-0.5, 0.5]) {
+      const tlMat = new THREE.MeshBasicMaterial({ color: 0x991111 });
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.14, 0.08), tlMat);
+      tl.position.set(sx, 0.72, -1.34);
+      this.mesh.add(tl);
+      this.brakeLights.push(tl);
+    }
+
+    // 3 Wheels: 1 centered front wheel + 2 rear wheels!
+    const wheelGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.22, 10);
+    wheelGeo.rotateZ(Math.PI / 2);
+    const rimGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.24, 8);
+    rimGeo.rotateZ(Math.PI / 2);
+
+    const positions: Array<[number, number]> = [
+      [0, 1.18], // Front single wheel
+      [-0.68, -0.82], // Rear left
+      [0.68, -0.82], // Rear right
+    ];
+    for (const [x, z] of positions) {
+      const w = new THREE.Mesh(wheelGeo, wheelMat);
+      w.position.set(x, 0.28, z);
+      w.castShadow = true;
+      w.add(new THREE.Mesh(rimGeo, rimMat));
+      this.mesh.add(w);
+      this.wheels.push(w);
+    }
+
+    // Front wheel mudguard fender
+    const fender = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.12, 0.56), yellowMat);
+    fender.position.set(0, 0.56, 1.2);
+    this.mesh.add(fender);
   }
 
   public applyControls(

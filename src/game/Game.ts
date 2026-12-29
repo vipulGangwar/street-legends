@@ -17,6 +17,7 @@ import { PoliceAI } from './entities/PoliceAI';
 import { TrafficAI } from './entities/TrafficAI';
 import { Vehicle } from './entities/Vehicle';
 import { DebugLabel, GameMode, VehicleKind } from './types';
+import { MissionHudInfo, MissionSystem } from './MissionSystem';
 import { WantedSystem } from './WantedSystem';
 
 export class Game {
@@ -31,6 +32,9 @@ export class Game {
   private city: CityBuilder;
   private hud: HudManager;
   private wanted: WantedSystem;
+  private missions: MissionSystem;
+  private currentMissionHud: MissionHudInfo | null = null;
+  private nextMissionDelay = 0;
   private player: Player;
 
   private vehicles: Vehicle[] = [];
@@ -100,6 +104,8 @@ export class Game {
     this.input = new InputManager(canvas);
     this.audio = new AudioEngine();
     this.wanted = new WantedSystem();
+    this.missions = new MissionSystem();
+    this.scene.add(this.missions.beaconGroup);
 
     this.city = new CityBuilder();
     this.city.build();
@@ -138,10 +144,11 @@ export class Game {
   }
 
   private spawnHeroCars(): void {
-    // Starter sports car right next to the player at Jhumka Tiraha
+    // Starter sports car & iconic 3-wheel Bareilly Auto right next to Jhumka Tiraha!
     const jhumkaRoadX = roadCenterCoord(1);
     const jhumkaRoadZ = roadCenterCoord(2);
     this.addVehicle(new Vehicle('coupe', jhumkaRoadX - LANE_OFFSET, jhumkaRoadZ + 2, Math.PI, 0xff6b00));
+    this.addVehicle(new Vehicle('taxi', jhumkaRoadX + LANE_OFFSET + 1.2, jhumkaRoadZ - 3.5, Math.PI));
 
     // Cabrio near Civil Lines / Gandhi Udyan
     this.addVehicle(
@@ -209,7 +216,8 @@ export class Game {
   private startGame(): void {
     this.audio.unlock();
     this.mode = 'PLAYING';
-    this.showToast('Welcome to Bareilly! You are at Jhumka Tiraha.');
+    const { mission } = this.missions.startNextMission();
+    this.showToast(`Mission: ${mission.title} → ${mission.targetName}!`, 3.6);
   }
 
   private restartGame(): void {
@@ -220,7 +228,8 @@ export class Game {
     const startZ = roadCenterCoord(2) + 6;
     this.player.reset(startX, startZ);
     this.mode = 'PLAYING';
-    this.showToast('Respawned at Jhumka Tiraha.');
+    const { mission } = this.missions.startNextMission();
+    this.showToast(`Back at Jhumka Tiraha! Next: ${mission.targetName}`, 3.4);
   }
 
   private toggleMute(): void {
@@ -428,6 +437,34 @@ export class Game {
     if (evaded) {
       this.player.cash += 500;
       this.showToast('EVADED UP POLICE! +₹500 bonus', 3.4);
+    }
+
+    // Update Bareilly landmark mission objective & golden beacon
+    if (this.nextMissionDelay > 0) {
+      this.nextMissionDelay -= dt;
+      if (this.nextMissionDelay <= 0) {
+        const started = this.missions.startNextMission();
+        if (started.heatAdded > 0) {
+          this.raiseHeat(started.heatAdded, `${started.mission.title} — UP Police alerted!`);
+        } else {
+          this.showToast(`New Mission: ${started.mission.title} → ${started.mission.targetName}!`, 3.5);
+        }
+      }
+    } else {
+      const mRes = this.missions.update(dt, this.player.pos);
+      this.currentMissionHud = mRes.hud;
+      if (mRes.completed) {
+        this.player.cash += mRes.completed.reward;
+        this.audio.playAlert();
+        this.showToast(
+          `Mission Complete! +₹${mRes.completed.reward.toLocaleString('en-IN')}`,
+          3.4
+        );
+        this.nextMissionDelay = 3.2;
+      } else if (mRes.failed) {
+        this.showToast(`Time up! Retrying ${mRes.failed.title}...`, 3.0);
+        this.nextMissionDelay = 2.8;
+      }
     }
 
     const desiredCops = this.wanted.targetPoliceCount;
@@ -704,6 +741,7 @@ export class Game {
           })),
         npcBlips: this.npcs.map((n) => ({ x: n.pos.x, z: n.pos.z, state: n.state })),
         landmarks: this.city.landmarks,
+        mission: this.currentMissionHud,
         debugLabels,
       },
       this.camera

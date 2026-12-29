@@ -36,6 +36,8 @@ export class CityBuilder {
   public roadNodes: RoadNode[] = [];
   public waterMesh!: THREE.Mesh;
   private jhumkaPivot: THREE.Object3D | null = null;
+  private trainGroup: THREE.Group | null = null;
+  private trainX = -260;
   private rand = seededRandom(243001); // Bareilly PIN code
 
   public build(): void {
@@ -56,6 +58,13 @@ export class CityBuilder {
       // Gentle breeze sway + slow shimmer rotation on the iconic Bareilly Jhumka!
       this.jhumkaPivot.rotation.y = elapsed * 0.45;
       this.jhumkaPivot.rotation.z = Math.sin(elapsed * 1.1) * 0.04;
+    }
+    if (this.trainGroup) {
+      this.trainX += 0.36; // steady express roll across Bareilly Junction
+      if (this.trainX > HALF_CITY + 170) {
+        this.trainX = -(HALF_CITY + 210);
+      }
+      this.trainGroup.position.x = this.trainX;
     }
   }
 
@@ -315,6 +324,73 @@ export class CityBuilder {
     }
     inst.instanceMatrix.needsUpdate = true;
     this.group.add(inst);
+
+    // Moving Bareilly Express Train (Indian Railways Locomotive + 4 Coaches)
+    const train = new THREE.Group();
+    const locoMat = new THREE.MeshStandardMaterial({ color: 0xe63946, roughness: 0.4, metalness: 0.3 });
+    const creamMat = new THREE.MeshStandardMaterial({ color: 0xf6efe4, roughness: 0.45 });
+    const coachBlueMat = new THREE.MeshStandardMaterial({ color: 0x1e6091, roughness: 0.45 });
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x3b4048, roughness: 0.7 });
+    const winMat = new THREE.MeshBasicMaterial({ color: 0xffe8a3 });
+
+    // Locomotive at front (+X)
+    const locoBody = new THREE.Mesh(new THREE.BoxGeometry(11.5, 3.2, 2.7), locoMat);
+    locoBody.position.set(0, 2.0, 0);
+    locoBody.castShadow = true;
+    train.add(locoBody);
+
+    const locoStripe = new THREE.Mesh(new THREE.BoxGeometry(11.6, 0.75, 2.75), creamMat);
+    locoStripe.position.set(0, 1.5, 0);
+    train.add(locoStripe);
+
+    const locoRoof = new THREE.Mesh(new THREE.BoxGeometry(11.0, 0.35, 2.4), roofMat);
+    locoRoof.position.set(0, 3.72, 0);
+    train.add(locoRoof);
+
+    // Headlamp glowing at front (+X)
+    const headlamp = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.32, 0.32, 0.25, 10),
+      new THREE.MeshBasicMaterial({ color: 0xfff8d6 })
+    );
+    headlamp.rotation.z = Math.PI / 2;
+    headlamp.position.set(5.8, 2.5, 0);
+    train.add(headlamp);
+
+    // 4 Passenger Express Coaches trailing behind (-X)
+    for (let c = 1; c <= 4; c++) {
+      const cx = -c * 13.8;
+      const coach = new THREE.Mesh(new THREE.BoxGeometry(12.6, 3.05, 2.65), coachBlueMat);
+      coach.position.set(cx, 1.95, 0);
+      coach.castShadow = true;
+      train.add(coach);
+
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(12.7, 0.55, 2.7), creamMat);
+      stripe.position.set(cx, 2.15, 0);
+      train.add(stripe);
+
+      const cRoof = new THREE.Mesh(new THREE.BoxGeometry(12.8, 0.32, 2.5), roofMat);
+      cRoof.position.set(cx, 3.6, 0);
+      train.add(cRoof);
+
+      // Lit coach windows along both sides
+      for (let wi = -4; wi <= 4; wi += 2) {
+        const wMesh = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.72, 2.72), winMat);
+        wMesh.position.set(cx + wi, 2.25, 0);
+        train.add(wMesh);
+      }
+
+      // Connector coupler
+      const coupler = new THREE.Mesh(
+        new THREE.BoxGeometry(1.4, 0.55, 1.2),
+        new THREE.MeshStandardMaterial({ color: 0x22262e })
+      );
+      coupler.position.set(cx + 6.9, 1.2, 0);
+      train.add(coupler);
+    }
+
+    train.position.set(this.trainX, 0.15, zTrack - 1.9);
+    this.trainGroup = train;
+    this.group.add(train);
   }
 
   private buildCityBlocks(): void {

@@ -86,5 +86,15 @@ export interface HudSnapshot {
   policeBlips: Array<{ x: number; z: number; heading: number; chasing: boolean }>;
   npcBlips: Array<{ x: number; z: number; state: NPCState }>;
   landmarks: LandmarkDef[];
+  mission: {
+    title: string;
+    targetName: string;
+    distanceM: number;
+    timeLeft: number;
+    reward: number;
+    targetX: number;
+    targetZ: number;
+    missionNumber: number;
+  } | null;
   debugLabels: DebugLabel[];
 }

@@ -34,6 +34,10 @@ export class HudManager {
   private vehicleNameEl!: HTMLElement;
   private promptEl!: HTMLElement;
   private toastEl!: HTMLElement;
+  private missionCardEl!: HTMLElement;
+  private missionTitleEl!: HTMLElement;
+  private missionTimerEl!: HTMLElement;
+  private missionSubEl!: HTMLElement;
   private bustedWrap!: HTMLElement;
   private bustedFill!: HTMLElement;
   private aiBadgeEl!: HTMLElement;
@@ -106,6 +110,14 @@ export class HudManager {
         </div>
 
         <div class="sl-toast" id="sl-toast"></div>
+
+        <div class="sl-mission-card" id="sl-mission-card">
+          <div class="sl-mission-top">
+            <span class="sl-mission-title" id="sl-mission-title">Jhumka Delivery</span>
+            <span class="sl-mission-timer" id="sl-mission-timer">60s</span>
+          </div>
+          <div class="sl-mission-sub" id="sl-mission-sub">Go to Phoenix United Mall · 120m · ₹1,500</div>
+        </div>
 
         <div class="sl-busted-wrap" id="sl-busted-wrap">
           <div class="sl-busted-label">BUSTED BY UP POLICE!</div>
@@ -195,6 +207,10 @@ export class HudManager {
     this.vehicleNameEl = this.root.querySelector('#sl-veh-name')!;
     this.promptEl = this.root.querySelector('#sl-prompt')!;
     this.toastEl = this.root.querySelector('#sl-toast')!;
+    this.missionCardEl = this.root.querySelector('#sl-mission-card')!;
+    this.missionTitleEl = this.root.querySelector('#sl-mission-title')!;
+    this.missionTimerEl = this.root.querySelector('#sl-mission-timer')!;
+    this.missionSubEl = this.root.querySelector('#sl-mission-sub')!;
     this.bustedWrap = this.root.querySelector('#sl-busted-wrap')!;
     this.bustedFill = this.root.querySelector('#sl-busted-fill')!;
     this.aiBadgeEl = this.root.querySelector('#sl-ai-badge')!;
@@ -420,6 +436,13 @@ export class HudManager {
     this.toastEl.classList.toggle('is-visible', Boolean(snap.toast));
     if (snap.toast) this.toastEl.textContent = snap.toast;
 
+    this.missionCardEl.classList.toggle('is-visible', Boolean(snap.mission));
+    if (snap.mission) {
+      this.missionTitleEl.textContent = `#${snap.mission.missionNumber} ${snap.mission.title}`;
+      this.missionTimerEl.textContent = `${snap.mission.timeLeft}s`;
+      this.missionSubEl.textContent = `${snap.mission.targetName} · ${snap.mission.distanceM}m · ₹${snap.mission.reward.toLocaleString('en-IN')}`;
+    }
+
     this.bustedWrap.classList.toggle('is-visible', snap.bustedProgress > 0.02);
     this.bustedFill.style.width = `${Math.round(snap.bustedProgress * 100)}%`;
 
@@ -492,6 +515,35 @@ export class HudManager {
       ctx.fill();
       ctx.fillStyle = '#101420';
       ctx.fillText(lm.shortLabel, p.x, p.y + 0.5);
+    }
+
+    // Active Mission GPS line + pulsing golden waypoint
+    if (snap.mission) {
+      const mp = toMap(snap.mission.targetX, snap.mission.targetZ);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 212, 59, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.lineTo(mp.x, mp.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      // Clamp pin to minimap edge if off-radar so player always knows direction
+      const dx = mp.x - cx;
+      const dy = mp.y - cy;
+      const d = Math.hypot(dx, dy);
+      const maxR = cx - 10;
+      const px = d > maxR ? cx + (dx / d) * maxR : mp.x;
+      const py = d > maxR ? cy + (dy / d) * maxR : mp.y;
+      ctx.fillStyle = '#ffd43b';
+      ctx.strokeStyle = '#101420';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(px, py, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
     }
 
     // AI NPC dots

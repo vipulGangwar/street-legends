@@ -467,6 +467,49 @@ body,
   opacity: 1;
 }
 
+.sl-mission-card {
+  position: absolute;
+  top: max(54px, env(safe-area-inset-top) + 38px);
+  left: 50%;
+  transform: translateX(-50%);
+  min-width: 240px;
+  max-width: 88vw;
+  padding: 7px 14px;
+  border-radius: 12px;
+  background: rgba(14, 18, 30, 0.78);
+  border: 1px solid rgba(255, 212, 59, 0.75);
+  backdrop-filter: blur(8px);
+  text-align: center;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.sl-mission-card.is-visible {
+  opacity: 1;
+}
+
+.sl-mission-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #ffd43b;
+}
+
+.sl-mission-timer {
+  color: #ff922b;
+}
+
+.sl-mission-sub {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.88);
+  margin-top: 2px;
+}
+
 .sl-busted-wrap {
   position: absolute;
   top: 72px;
