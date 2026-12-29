@@ -41,9 +41,9 @@ export class PoliceAI {
     this.gridX += pick[0];
     this.gridZ += pick[1];
     this.patrolTarget.set(
-      roadCenterCoord(this.gridX) - pick[1] * LANE_OFFSET,
+      roadCenterCoord(this.gridX) + pick[1] * LANE_OFFSET,
       0,
-      roadCenterCoord(this.gridZ) + pick[0] * LANE_OFFSET
+      roadCenterCoord(this.gridZ) - pick[0] * LANE_OFFSET
     );
   }
 

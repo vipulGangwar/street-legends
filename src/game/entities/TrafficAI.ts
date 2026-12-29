@@ -27,10 +27,10 @@ export class TrafficAI {
   private getLanePoint(gx: number, gz: number, dx: number, dz: number): THREE.Vector3 {
     const rx = roadCenterCoord(gx);
     const rz = roadCenterCoord(gz);
-    // Right-hand driving lane offset relative to direction (dx, dz)
-    const rightX = -dz;
-    const rightZ = dx;
-    return new THREE.Vector3(rx + rightX * LANE_OFFSET, 0, rz + rightZ * LANE_OFFSET);
+    // Left-hand Indian driving lane offset relative to direction (dx, dz)
+    const leftX = dz;
+    const leftZ = -dx;
+    return new THREE.Vector3(rx + leftX * LANE_OFFSET, 0, rz + leftZ * LANE_OFFSET);
   }
 
   private pickNextTarget(): void {

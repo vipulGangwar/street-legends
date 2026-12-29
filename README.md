@@ -1,30 +1,45 @@
-# Street Legends
+# Street Legends — Bareilly Edition
 
-A sunny Miami / Vice City-inspired 3D open-world action game built with **Three.js**, **TypeScript**, and **Vite**.
+A 3D open-world action game set in **Bareilly, Uttar Pradesh**, playable on both **desktop** and **mobile browsers**. Built with **Three.js**, **TypeScript**, and **Vite**.
 
-## Features (First Playable Milestone)
+## Bareilly Map & Landmarks
 
-- **Procedural Vice City World:** 6×6 city block grid with asphalt roads, double yellow lane markings, crosswalks, raised sidewalks, streetlights, palm parks with fountains, pastel Art Deco buildings with neon trim, boardwalk, sandy beach, lifeguard tower, and animated turquoise ocean.
-- **On-Foot & Driving Gameplay:** Articulated third-person player character (walk, sprint, jump) and 7 vehicle types (`coupe`, `convertible`, `muscle`, `sedan`, `suv`, `taxi`, `police`) with arcade drift physics, brake lights, and dynamic speed FOV.
-- **Smart AI Entities:**
-  - **AI Pedestrians:** Sidewalk/crosswalk navigation with FSM states (`WANDER`, `CROSS_ROAD`, `FLEE`, `CURIOUS`, `CONFRONT`, `STUNNED`) and personalities (`cautious`, `curious`, `bold`, `aggressive`).
-  - **AI Traffic:** Right-hand lane following, intersection turning, forward-cone obstacle detection (`CRUISE`, `YIELD`, `BRAKE`, `PANIC`).
-  - **AI Police (VCPD):** Escalating 1–5 star wanted level with `PATROL`, `CHASE`, `INTERCEPT`, and `SEARCH` states, line-of-sight checks, building-avoidance feelers, sirens, flashing lightbars, and busted/evasion mechanics.
-- **HUD & AI Brain Overlay:** Live circular minimap radar, wanted stars, cash counter, HP/stamina bars, speedometer/gear readout, procedural Web Audio SFX, and a toggleable **AI Brain Overlay (`Tab`)** showing real-time AI state labels above nearby NPCs and cars.
+- **Jhumka Tiraha (`JT`)** — Iconic golden Jhumka monument on a decorative roundabout plinth with marigold beds and sandstone arches (player spawn point!).
+- **Civil Lines & Gandhi Udyan (`GU`)** — Leafy central park with neem trees and fountain.
+- **Alakhnath Temple (`AT`)** — Historic white/saffron temple complex with tiered shikhara spire and kalash.
+- **Phoenix United Mall (`PM`)** — Modern glass & neon-lit mall along the Pilibhit Bypass side.
+- **Bareilly Junction (`BJ`)** — Heritage red-brick station with railway tracks spanning the south edge.
+- **Kutubkhana Bazaar** — Bustling market district with colorful shopfront awnings.
+- **Bareilly Cantt (`CT`)** — Open green parade lawns and colonial-style bungalows.
+- **Ramganga Ghat (`RG`)** — East-side sandy riverbank, stepped stone ghat, chhatri pavilions, moored wooden boats, and river water.
+
+## Features
+
+- **Left-Hand Indian Traffic & AI Entities:**
+  - **AI Pedestrians:** FSM states (`WANDER`, `CROSS_ROAD`, `FLEE`, `CURIOUS`, `CONFRONT`, `STUNNED`) with 4 personalities.
+  - **AI Traffic:** Left-hand lane following, intersection turning, yielding/braking, and panic reactions.
+  - **UP Police 112:** Escalating 1–5 star wanted level with `PATROL`, `CHASE`, `INTERCEPT`, and `SEARCH` states, sirens, flashing lightbars, and busted/evasion mechanics.
+- **Full Mobile & Desktop Support:**
+  - Auto-enables touch controls on phones/tablets (and toggleable anytime via the **`PAD`** button).
+  - Virtual analog joystick (multi-touch safe) + context-aware action buttons (`CAR`/`JUMP`/`RUN` on foot, `GAS`/`BRK`/`DRIFT`/`HORN`/`EXIT` while driving).
+  - Touch-drag camera orbit anywhere on the canvas.
+  - Responsive minimap docking (`top-left` on mobile, `bottom-left` on desktop).
+- **HUD & AI Brain Overlay:** Live circular minimap with Bareilly landmark pins, dynamic district badge, `₹` cash counter, wanted stars, speedometer/gear readout, procedural Web Audio SFX, and toggleable **`Tab` AI Brain Overlay**.
 
 ## Controls
 
-| Key | Action |
-| --- | --- |
-| `WASD` / `Arrows` | Move on foot / Drive |
-| `F` or `E` | Enter / Exit vehicle |
-| `Shift` | Sprint |
-| `Space` | Jump / Handbrake drift |
-| `H` | Honk horn (startles nearby NPCs) |
-| `R` | Stabilize vehicle |
-| `Tab` | Toggle AI Brain Overlay |
-| `Drag` / `Scroll` | Orbit camera / Zoom |
-| `M` | Mute / Unmute audio |
+| Action | Desktop | Mobile |
+| --- | --- | --- |
+| Move / Steer | `WASD` / `Arrows` | Virtual Joystick |
+| Enter / Exit Car | `F` or `E` | `CAR` / `EXIT` |
+| Sprint | `Shift` | `RUN` |
+| Jump / Drift | `Space` | `JUMP` / `DRIFT` |
+| Gas / Brake | `W` / `S` | `GAS` / `BRK` |
+| Horn | `H` | `HORN` |
+| Orbit Camera | Mouse Drag / Scroll | Swipe Canvas |
+| AI Brain Overlay | `Tab` | `AI` button |
+| Touch Controls | `PAD` button | Auto-enabled |
+| Mute Audio | `M` | `SFX` button |
 
 ## Getting Started
 
@@ -33,7 +48,7 @@ npm install
 npm run dev
 ```
 
-To create a production build:
+To build for production:
 
 ```bash
 npm run build

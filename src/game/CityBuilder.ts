@@ -18,7 +18,7 @@ import {
   blockCenterCoord,
   roadCenterCoord,
 } from './config';
-import { AABB, BuildingFootprint, RoadNode } from './types';
+import { AABB, BuildingFootprint, LandmarkDef, RoadNode } from './types';
 
 function seededRandom(seed: number): () => number {
   let s = seed >>> 0;
@@ -32,14 +32,17 @@ export class CityBuilder {
   public group = new THREE.Group();
   public colliders: AABB[] = [];
   public footprints: BuildingFootprint[] = [];
+  public landmarks: LandmarkDef[] = [];
   public roadNodes: RoadNode[] = [];
   public waterMesh!: THREE.Mesh;
-  private rand = seededRandom(3051986); // Miami area code + '86
+  private jhumkaPivot: THREE.Object3D | null = null;
+  private rand = seededRandom(243001); // Bareilly PIN code
 
   public build(): void {
     this.buildSkyDome();
     this.buildGroundAndRoads();
-    this.buildOceanAndBeach();
+    this.buildRamgangaGhat();
+    this.buildRailwayLine();
     this.buildCityBlocks();
     this.buildRoadNodes();
     this.buildOuterBorder();
@@ -47,10 +50,12 @@ export class CityBuilder {
 
   public update(elapsed: number): void {
     if (this.waterMesh) {
-      // Gentle shimmering tide roll
-      this.waterMesh.position.y = -0.35 + Math.sin(elapsed * 1.4) * 0.14;
-      this.waterMesh.position.x =
-        OCEAN_START_X + OCEAN_WIDTH / 2 + Math.sin(elapsed * 0.65) * 0.8;
+      this.waterMesh.position.y = -0.35 + Math.sin(elapsed * 1.2) * 0.12;
+    }
+    if (this.jhumkaPivot) {
+      // Gentle breeze sway + slow shimmer rotation on the iconic Bareilly Jhumka!
+      this.jhumkaPivot.rotation.y = elapsed * 0.45;
+      this.jhumkaPivot.rotation.z = Math.sin(elapsed * 1.1) * 0.04;
     }
   }
 
@@ -61,9 +66,9 @@ export class CityBuilder {
       depthWrite: false,
       uniforms: {
         topColor: { value: new THREE.Color(PALETTE.skyTop) },
-        midColor: { value: new THREE.Color(0x7ecbf5) },
+        midColor: { value: new THREE.Color(0x8ec5f0) },
         horizonColor: { value: new THREE.Color(PALETTE.skyHorizon) },
-        sunDir: { value: new THREE.Vector3(0.55, 0.36, -0.72).normalize() },
+        sunDir: { value: new THREE.Vector3(0.55, 0.4, -0.68).normalize() },
       },
       vertexShader: `
         varying vec3 vWorldPos;
@@ -82,11 +87,11 @@ export class CityBuilder {
         void main() {
           vec3 dir = normalize(vWorldPos);
           float h = clamp(dir.y, 0.0, 1.0);
-          vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.28, h));
-          col = mix(col, topColor, smoothstep(0.22, 0.85, h));
+          vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.3, h));
+          col = mix(col, topColor, smoothstep(0.24, 0.88, h));
           float sunDot = max(dot(dir, sunDir), 0.0);
-          col += vec3(1.0, 0.9, 0.72) * pow(sunDot, 220.0) * 1.3;
-          col += vec3(1.0, 0.76, 0.58) * pow(sunDot, 10.0) * 0.24;
+          col += vec3(1.0, 0.92, 0.72) * pow(sunDot, 220.0) * 1.3;
+          col += vec3(1.0, 0.8, 0.56) * pow(sunDot, 11.0) * 0.25;
           gl_FragColor = vec4(col, 1.0);
         }
       `,
@@ -96,10 +101,10 @@ export class CityBuilder {
 
   private buildGroundAndRoads(): void {
     const citySize = HALF_CITY * 2;
-    const asphaltGeo = new THREE.PlaneGeometry(citySize + 80, citySize + 80);
+    const asphaltGeo = new THREE.PlaneGeometry(citySize + 90, citySize + 90);
     const asphaltMat = new THREE.MeshStandardMaterial({
       color: PALETTE.asphalt,
-      roughness: 0.88,
+      roughness: 0.9,
       metalness: 0.04,
     });
     const asphalt = new THREE.Mesh(asphaltGeo, asphaltMat);
@@ -108,7 +113,6 @@ export class CityBuilder {
     asphalt.receiveShadow = true;
     this.group.add(asphalt);
 
-    // Subtle yellow center double lines & white crosswalks
     const yellowMat = new THREE.MeshBasicMaterial({ color: PALETTE.yellowLine });
     const whiteMat = new THREE.MeshBasicMaterial({ color: PALETTE.whiteLine });
     this.buildCrispRoadMarkings(yellowMat, whiteMat);
@@ -130,8 +134,7 @@ export class CityBuilder {
         const zStart = CITY_MIN_Z + ROAD_WIDTH + bz * CELL_STRIDE;
         const zEnd = zStart + BLOCK_SIZE;
         for (let z = zStart + 4; z < zEnd - 2; z += 7) {
-          nsYellow.push(new THREE.Vector3(rx - 0.25, 0.02, z));
-          nsYellow.push(new THREE.Vector3(rx + 0.25, 0.02, z));
+          nsYellow.push(new THREE.Vector3(rx, 0.02, z));
         }
         for (const cz of [zStart - 1.9, zEnd + 1.9]) {
           for (let ox = -ROAD_WIDTH / 2 + 2; ox <= ROAD_WIDTH / 2 - 2; ox += 2.2) {
@@ -147,8 +150,7 @@ export class CityBuilder {
         const xStart = CITY_MIN_X + ROAD_WIDTH + bx * CELL_STRIDE;
         const xEnd = xStart + BLOCK_SIZE;
         for (let x = xStart + 4; x < xEnd - 2; x += 7) {
-          ewYellow.push(new THREE.Vector3(x, 0.02, rz - 0.25));
-          ewYellow.push(new THREE.Vector3(x, 0.02, rz + 0.25));
+          ewYellow.push(new THREE.Vector3(x, 0.02, rz));
         }
         for (const cx of [xStart - 1.9, xEnd + 1.9]) {
           for (let oz = -ROAD_WIDTH / 2 + 2; oz <= ROAD_WIDTH / 2 - 2; oz += 2.2) {
@@ -176,37 +178,46 @@ export class CityBuilder {
       this.group.add(inst);
     };
 
-    place(new THREE.PlaneGeometry(0.22, 3.8), yellowMat, nsYellow);
-    place(new THREE.PlaneGeometry(3.8, 0.22), yellowMat, ewYellow);
+    place(new THREE.PlaneGeometry(0.28, 3.8), yellowMat, nsYellow);
+    place(new THREE.PlaneGeometry(3.8, 0.28), yellowMat, ewYellow);
     place(new THREE.PlaneGeometry(0.85, 2.8), whiteMat, nsCw);
     place(new THREE.PlaneGeometry(2.8, 0.85), whiteMat, ewCw);
   }
 
-  private buildOceanAndBeach(): void {
-    const spanZ = HALF_CITY * 2 + 360;
+  private buildRamgangaGhat(): void {
+    const spanZ = HALF_CITY * 2 + 320;
 
-    // Boardwalk strip right next to Ocean Drive
-    const bwMat = new THREE.MeshStandardMaterial({ color: 0xccb89d, roughness: 0.9 });
-    const boardwalk = new THREE.Mesh(new THREE.BoxGeometry(6, 0.22, spanZ), bwMat);
-    boardwalk.position.set(BEACH_START_X + 3, 0.11, 0);
-    boardwalk.receiveShadow = true;
-    this.group.add(boardwalk);
+    // Stepped sandstone Ghat promenade along the east edge
+    const ghatMat = new THREE.MeshStandardMaterial({ color: 0xd9b08c, roughness: 0.86 });
+    const ghat = new THREE.Mesh(new THREE.BoxGeometry(7, 0.34, spanZ), ghatMat);
+    ghat.position.set(BEACH_START_X + 3.5, 0.17, 0);
+    ghat.receiveShadow = true;
+    this.group.add(ghat);
 
-    // Sandy beach
+    // Lower step towards water
+    const step = new THREE.Mesh(
+      new THREE.BoxGeometry(4, 0.18, spanZ),
+      new THREE.MeshStandardMaterial({ color: 0xc99f7c, roughness: 0.88 })
+    );
+    step.position.set(BEACH_START_X + 8.5, 0.09, 0);
+    step.receiveShadow = true;
+    this.group.add(step);
+
+    // Sandy Ramganga riverbank
     const sandMat = new THREE.MeshStandardMaterial({ color: PALETTE.sand, roughness: 0.96 });
-    const beach = new THREE.Mesh(new THREE.BoxGeometry(BEACH_WIDTH, 0.16, spanZ), sandMat);
-    beach.position.set(BEACH_START_X + BEACH_WIDTH / 2 + 3, 0.04, 0);
-    beach.receiveShadow = true;
-    this.group.add(beach);
+    const bank = new THREE.Mesh(new THREE.BoxGeometry(BEACH_WIDTH, 0.12, spanZ), sandMat);
+    bank.position.set(BEACH_START_X + BEACH_WIDTH / 2 + 3, 0.03, 0);
+    bank.receiveShadow = true;
+    this.group.add(bank);
 
-    // Turquoise Miami ocean
+    // River water
     const waterGeo = new THREE.PlaneGeometry(OCEAN_WIDTH, spanZ + 200);
     const waterMat = new THREE.MeshStandardMaterial({
       color: PALETTE.waterShallow,
-      emissive: 0x05445e,
-      emissiveIntensity: 0.2,
-      roughness: 0.22,
-      metalness: 0.18,
+      emissive: 0x0a3d4d,
+      emissiveIntensity: 0.18,
+      roughness: 0.25,
+      metalness: 0.16,
       transparent: true,
       opacity: 0.92,
     });
@@ -215,68 +226,49 @@ export class CityBuilder {
     this.waterMesh.position.set(OCEAN_START_X + OCEAN_WIDTH / 2, -0.35, 0);
     this.group.add(this.waterMesh);
 
-    // Palm trees along the boardwalk
-    for (let z = CITY_MIN_Z + 12; z <= CITY_MAX_Z - 12; z += 18) {
-      this.addPalmTree(BEACH_START_X + 5.2, z, 1.0 + this.rand() * 0.28);
-    }
-
-    // Colorful beach umbrellas
-    const umbColors = [0xff4f9a, 0x22d1cf, 0xffd166, 0xff7043, 0x51cf66];
-    for (let z = CITY_MIN_Z + 20; z <= CITY_MAX_Z - 20; z += 22) {
-      const ux = BEACH_START_X + 18 + this.rand() * 14;
-      const uz = z + (this.rand() - 0.5) * 6;
-      const pole = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.08, 0.08, 2.8, 6),
-        new THREE.MeshStandardMaterial({ color: 0xf4f1de })
-      );
-      pole.position.set(ux, 1.4, uz);
-      this.group.add(pole);
-
-      const canopy = new THREE.Mesh(
-        new THREE.ConeGeometry(2.3, 0.9, 8),
-        new THREE.MeshStandardMaterial({
-          color: umbColors[Math.floor(this.rand() * umbColors.length)],
-          roughness: 0.65,
-        })
-      );
-      canopy.position.set(ux, 2.85, uz);
-      canopy.castShadow = true;
-      this.group.add(canopy);
-    }
-
-    // Iconic pastel lifeguard tower
-    const towerX = BEACH_START_X + 26;
-    const towerZ = 0;
-    const towerMat = new THREE.MeshStandardMaterial({ color: 0xff85a1, roughness: 0.6 });
-    const legMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7 });
-    const deck = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.35, 4.2), legMat);
-    deck.position.set(towerX, 2.8, towerZ);
-    deck.castShadow = true;
-    this.group.add(deck);
-
-    const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.9, 2.5, 2.9), towerMat);
-    cabin.position.set(towerX, 4.1, towerZ);
-    cabin.castShadow = true;
-    this.group.add(cabin);
-
-    const roof = new THREE.Mesh(new THREE.ConeGeometry(2.8, 1.1, 4), legMat);
-    roof.rotation.y = Math.PI / 4;
-    roof.position.set(towerX, 5.9, towerZ);
-    roof.castShadow = true;
-    this.group.add(roof);
-
-    for (const dx of [-1.6, 1.6]) {
-      for (const dz of [-1.6, 1.6]) {
-        const leg = new THREE.Mesh(new THREE.BoxGeometry(0.28, 2.8, 0.28), legMat);
-        leg.position.set(towerX + dx, 1.4, towerZ + dz);
-        this.group.add(leg);
+    // Ghat pavilions (chhatris) & shade trees along Ramganga Ghat
+    for (let z = CITY_MIN_Z + 18; z <= CITY_MAX_Z - 18; z += 44) {
+      this.addNeemTree(BEACH_START_X + 5, z - 12, 1.05);
+      const pavMat = new THREE.MeshStandardMaterial({ color: 0xf4e4cf, roughness: 0.72 });
+      const domeMat = new THREE.MeshStandardMaterial({ color: 0xe76f51, roughness: 0.65 });
+      const base = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.5, 4.6), pavMat);
+      base.position.set(BEACH_START_X + 16, 0.25, z);
+      this.group.add(base);
+      const dome = new THREE.Mesh(new THREE.ConeGeometry(3.2, 1.6, 8), domeMat);
+      dome.position.set(BEACH_START_X + 16, 4.2, z);
+      dome.castShadow = true;
+      this.group.add(dome);
+      for (const dx of [-1.7, 1.7]) {
+        for (const dz of [-1.7, 1.7]) {
+          const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.18, 3.2, 6), pavMat);
+          pillar.position.set(BEACH_START_X + 16 + dx, 1.9, z + dz);
+          this.group.add(pillar);
+        }
       }
     }
 
-    // Add invisible collider along shoreline edge so player/cars don't drive into deep ocean
+    // Wooden riverboats moored near the bank
+    for (const bz of [-80, 15, 110]) {
+      const boat = new THREE.Mesh(
+        new THREE.BoxGeometry(2.2, 0.7, 6.2),
+        new THREE.MeshStandardMaterial({ color: 0x6f4518, roughness: 0.9 })
+      );
+      boat.position.set(OCEAN_START_X + 8, 0.05, bz);
+      this.group.add(boat);
+    }
+
+    this.landmarks.push({
+      id: 'ramganga',
+      name: 'Ramganga Ghat',
+      shortLabel: 'RG',
+      x: BEACH_START_X + 16,
+      z: 0,
+      color: '#2b9eb3',
+    });
+
     this.colliders.push({
       minX: OCEAN_START_X + 2,
-      maxX: OCEAN_START_X + 200,
+      maxX: OCEAN_START_X + 180,
       minZ: -spanZ / 2,
       maxZ: spanZ / 2,
       height: 10,
@@ -284,14 +276,51 @@ export class CityBuilder {
     });
   }
 
+  private buildRailwayLine(): void {
+    // South border railway tracks running behind Bareilly Junction!
+    const zTrack = CITY_MAX_Z + 12;
+    const spanX = HALF_CITY * 2 + 120;
+    const gravel = new THREE.Mesh(
+      new THREE.BoxGeometry(spanX, 0.12, 10),
+      new THREE.MeshStandardMaterial({ color: 0x6d6875, roughness: 0.95 })
+    );
+    gravel.position.set(-10, 0.06, zTrack);
+    gravel.receiveShadow = true;
+    this.group.add(gravel);
+
+    const railMat = new THREE.MeshStandardMaterial({
+      color: 0xb0b7c3,
+      metalness: 0.8,
+      roughness: 0.25,
+    });
+    for (const rz of [zTrack - 2.6, zTrack - 1.2, zTrack + 1.2, zTrack + 2.6]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(spanX, 0.16, 0.18), railMat);
+      rail.position.set(-10, 0.18, rz);
+      this.group.add(rail);
+    }
+
+    const tieMat = new THREE.MeshStandardMaterial({ color: 0x4a3b32, roughness: 0.95 });
+    const tieGeo = new THREE.BoxGeometry(0.45, 0.14, 1.85);
+    const count = Math.floor(spanX / 2.2);
+    const inst = new THREE.InstancedMesh(tieGeo, tieMat, count * 2);
+    const dummy = new THREE.Object3D();
+    let idx = 0;
+    for (let i = 0; i < count; i++) {
+      const tx = -10 - spanX / 2 + i * 2.2;
+      for (const tz of [zTrack - 1.9, zTrack + 1.9]) {
+        dummy.position.set(tx, 0.13, tz);
+        dummy.updateMatrix();
+        inst.setMatrixAt(idx++, dummy.matrix);
+      }
+    }
+    inst.instanceMatrix.needsUpdate = true;
+    this.group.add(inst);
+  }
+
   private buildCityBlocks(): void {
     const sidewalkMat = new THREE.MeshStandardMaterial({
       color: PALETTE.sidewalk,
       roughness: 0.88,
-    });
-    const grassMat = new THREE.MeshStandardMaterial({
-      color: PALETTE.grass,
-      roughness: 0.92,
     });
     const lampPoleMat = new THREE.MeshStandardMaterial({
       color: 0x3b4252,
@@ -325,59 +354,51 @@ export class CityBuilder {
           this.group.add(bulb);
         }
 
-        // Corner palm trees
-        if (this.rand() > 0.2) {
-          this.addPalmTree(cx - lo + 1.2, cz + lo - 1.2, 0.9 + this.rand() * 0.25);
+        // Shade trees on corners
+        if (this.rand() > 0.22) {
+          this.addNeemTree(cx - lo + 1.4, cz + lo - 1.4, 0.85 + this.rand() * 0.28);
         }
-        if (this.rand() > 0.35) {
-          this.addPalmTree(cx + lo - 1.2, cz - lo + 1.2, 0.9 + this.rand() * 0.25);
+        if (this.rand() > 0.38) {
+          this.addNeemTree(cx + lo - 1.4, cz - lo + 1.4, 0.85 + this.rand() * 0.25);
         }
 
-        // Make two blocks lush Miami palm parks for visual variety & open driving space
-        const isPark = (bx === 2 && bz === 2) || (bx === 4 && bz === 4);
-        if (isPark) {
-          const inner = BLOCK_SIZE - SIDEWALK_WIDTH * 2;
-          const lawn = new THREE.Mesh(new THREE.BoxGeometry(inner, 0.28, inner), grassMat);
-          lawn.position.set(cx, 0.14, cz);
-          lawn.receiveShadow = true;
-          this.group.add(lawn);
-
-          // Central fountain
-          const basin = new THREE.Mesh(
-            new THREE.CylinderGeometry(5.5, 6.0, 0.9, 14),
-            new THREE.MeshStandardMaterial({ color: 0xf4f1de, roughness: 0.7 })
-          );
-          basin.position.set(cx, 0.45, cz);
-          basin.receiveShadow = true;
-          this.group.add(basin);
-
-          const pool = new THREE.Mesh(
-            new THREE.CylinderGeometry(4.6, 4.6, 0.94, 14),
-            new THREE.MeshStandardMaterial({ color: PALETTE.waterShallow, roughness: 0.2 })
-          );
-          pool.position.set(cx, 0.48, cz);
-          this.group.add(pool);
-
-          for (let i = 0; i < 6; i++) {
-            const ang = (i / 6) * Math.PI * 2;
-            this.addPalmTree(cx + Math.cos(ang) * 14, cz + Math.sin(ang) * 14, 0.95 + this.rand() * 0.2);
-          }
-
-          this.colliders.push({
-            minX: cx - 5.5,
-            maxX: cx + 5.5,
-            minZ: cz - 5.5,
-            maxZ: cz + 5.5,
-            height: 2,
-            kind: 'prop',
-          });
+        // --- ICONIC BAREILLY LANDMARKS ---
+        // (1,1): Jhumka Tiraha Monument!
+        if (bx === 1 && bz === 1) {
+          this.buildJhumkaTiraha(cx, cz);
+          continue;
+        }
+        // (2,2): Gandhi Udyan / Civil Lines Park
+        if (bx === 2 && bz === 2) {
+          this.buildGandhiUdyan(cx, cz);
+          continue;
+        }
+        // (1,4): Alakhnath Temple
+        if (bx === 1 && bz === 4) {
+          this.buildAlakhnathTemple(cx, cz);
+          continue;
+        }
+        // (4,1): Phoenix United Mall (Pilibhit Bypass)
+        if (bx === 4 && bz === 1) {
+          this.buildPhoenixMall(cx, cz);
+          continue;
+        }
+        // (3,5): Bareilly Junction Railway Station
+        if (bx === 3 && bz === 5) {
+          this.buildBareillyJunction(cx, cz);
+          continue;
+        }
+        // (4,4): Bareilly Cantt Parade Lawn
+        if (bx === 4 && bz === 4) {
+          this.buildCanttGround(cx, cz);
           continue;
         }
 
-        // Build 2 to 4 Art Deco buildings inside the block
+        // Build regular Bareilly district blocks (bazaar vs residential vs bungalows)
         const inner = BLOCK_SIZE - SIDEWALK_WIDTH * 2 - 2;
-        const isOceanfront = bx === GRID_BLOCKS - 1;
-        const subCount = this.rand() > 0.45 ? 2 : 4;
+        const isBazaar = bx >= 4 && bz >= 2 && bz <= 3; // Kutubkhana Bazaar
+        const isCantt = bx >= 4 && bz >= 4;
+        const subCount = isBazaar ? 4 : this.rand() > 0.48 ? 2 : 4;
 
         if (subCount === 2) {
           const splitX = this.rand() > 0.5;
@@ -387,20 +408,24 @@ export class CityBuilder {
             const d = splitX ? inner - 2 : inner / 2 - 2;
             const x = splitX ? cx + sign * (inner / 4 + 0.5) : cx;
             const z = splitX ? cz : cz + sign * (inner / 4 + 0.5);
-            const h = isOceanfront
-              ? 18 + this.rand() * 28
-              : 10 + this.rand() * 24 + (bx === 2 || bx === 3 ? 12 : 0);
-            this.addArtDecoBuilding(x, z, w, d, h, isOceanfront);
+            const h = isCantt
+              ? 6 + this.rand() * 4.5
+              : 9 + this.rand() * 14 + (bx === 2 || bx === 3 ? 6 : 0);
+            this.addBareillyBuilding(x, z, w, d, h, isBazaar);
           }
         } else {
           for (const sx of [-1, 1]) {
             for (const sz of [-1, 1]) {
-              const w = inner / 2 - 2.2;
-              const d = inner / 2 - 2.2;
+              const w = inner / 2 - 2.1;
+              const d = inner / 2 - 2.1;
               const x = cx + sx * (inner / 4 + 0.4);
               const z = cz + sz * (inner / 4 + 0.4);
-              const h = isOceanfront ? 16 + this.rand() * 24 : 9 + this.rand() * 20;
-              this.addArtDecoBuilding(x, z, w, d, h, isOceanfront);
+              const h = isCantt
+                ? 5.5 + this.rand() * 3.5
+                : isBazaar
+                  ? 7 + this.rand() * 6
+                  : 8 + this.rand() * 12;
+              this.addBareillyBuilding(x, z, w, d, h, isBazaar);
             }
           }
         }
@@ -408,19 +433,367 @@ export class CityBuilder {
     }
   }
 
-  private addArtDecoBuilding(
+  private buildJhumkaTiraha(cx: number, cz: number): void {
+    const lawn = new THREE.Mesh(
+      new THREE.CylinderGeometry(19, 19.5, 0.35, 24),
+      new THREE.MeshStandardMaterial({ color: PALETTE.grass, roughness: 0.9 })
+    );
+    lawn.position.set(cx, 0.18, cz);
+    lawn.receiveShadow = true;
+    this.group.add(lawn);
+
+    // Decorative sandstone roundabout plinth
+    const plinth = new THREE.Mesh(
+      new THREE.CylinderGeometry(6.8, 7.6, 1.4, 16),
+      new THREE.MeshStandardMaterial({ color: 0xe6ccb2, roughness: 0.72 })
+    );
+    plinth.position.set(cx, 0.9, cz);
+    plinth.castShadow = true;
+    plinth.receiveShadow = true;
+    this.group.add(plinth);
+
+    // Marigold floral ring around the base
+    const marigoldMat = new THREE.MeshStandardMaterial({ color: 0xff9f1c, roughness: 0.8 });
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const pot = new THREE.Mesh(new THREE.SphereGeometry(0.65, 8, 8), marigoldMat);
+      pot.position.set(cx + Math.cos(a) * 8.4, 0.65, cz + Math.sin(a) * 8.4);
+      this.group.add(pot);
+    }
+
+    // Tall sandstone arch pillars holding the iconic golden Jhumka!
+    const archMat = new THREE.MeshStandardMaterial({ color: 0xfff3e0, roughness: 0.6 });
+    const arch = new THREE.Mesh(
+      new THREE.TorusGeometry(6.2, 0.55, 8, 24, Math.PI),
+      archMat
+    );
+    arch.position.set(cx, 5.2, cz);
+    arch.castShadow = true;
+    this.group.add(arch);
+
+    for (const sx of [-6.2, 6.2]) {
+      const p = new THREE.Mesh(new THREE.BoxGeometry(1.1, 5.2, 1.1), archMat);
+      p.position.set(cx + sx, 3.0, cz);
+      p.castShadow = true;
+      this.group.add(p);
+    }
+
+    // Hanging Golden Jhumka Monument!
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xffc82c,
+      emissive: 0x7a4e00,
+      emissiveIntensity: 0.35,
+      metalness: 0.85,
+      roughness: 0.22,
+    });
+    const pivot = new THREE.Group();
+    pivot.position.set(cx, 11.2, cz);
+
+    const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 2.2, 8), goldMat);
+    chain.position.y = -1.1;
+    pivot.add(chain);
+
+    const bell = new THREE.Mesh(new THREE.ConeGeometry(2.6, 3.1, 14), goldMat);
+    bell.position.y = -3.4;
+    bell.castShadow = true;
+    pivot.add(bell);
+
+    const brim = new THREE.Mesh(new THREE.TorusGeometry(2.55, 0.28, 8, 20), goldMat);
+    brim.rotation.x = Math.PI / 2;
+    brim.position.y = -4.9;
+    pivot.add(brim);
+
+    // Dangling pearl ghungroo drops
+    const pearlMat = new THREE.MeshStandardMaterial({ color: 0xfff8e7, roughness: 0.25 });
+    for (let i = 0; i < 10; i++) {
+      const a = (i / 10) * Math.PI * 2;
+      const pearl = new THREE.Mesh(new THREE.SphereGeometry(0.26, 8, 8), pearlMat);
+      pearl.position.set(Math.cos(a) * 2.55, -5.45, Math.sin(a) * 2.55);
+      pivot.add(pearl);
+    }
+
+    this.jhumkaPivot = pivot;
+    this.group.add(pivot);
+
+    this.colliders.push({
+      minX: cx - 7,
+      maxX: cx + 7,
+      minZ: cz - 7,
+      maxZ: cz + 7,
+      height: 12,
+      kind: 'prop',
+    });
+
+    this.landmarks.push({
+      id: 'jhumka',
+      name: 'Jhumka Tiraha',
+      shortLabel: 'JT',
+      x: cx,
+      z: cz,
+      color: '#ffc82c',
+    });
+  }
+
+  private buildGandhiUdyan(cx: number, cz: number): void {
+    const inner = BLOCK_SIZE - SIDEWALK_WIDTH * 2;
+    const lawn = new THREE.Mesh(
+      new THREE.BoxGeometry(inner, 0.3, inner),
+      new THREE.MeshStandardMaterial({ color: PALETTE.grass, roughness: 0.92 })
+    );
+    lawn.position.set(cx, 0.15, cz);
+    lawn.receiveShadow = true;
+    this.group.add(lawn);
+
+    const basin = new THREE.Mesh(
+      new THREE.CylinderGeometry(5.5, 6.0, 0.9, 16),
+      new THREE.MeshStandardMaterial({ color: 0xf4f1de, roughness: 0.7 })
+    );
+    basin.position.set(cx, 0.45, cz);
+    this.group.add(basin);
+
+    const pool = new THREE.Mesh(
+      new THREE.CylinderGeometry(4.6, 4.6, 0.94, 16),
+      new THREE.MeshStandardMaterial({ color: PALETTE.waterShallow, roughness: 0.2 })
+    );
+    pool.position.set(cx, 0.48, cz);
+    this.group.add(pool);
+
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      this.addNeemTree(cx + Math.cos(a) * 14, cz + Math.sin(a) * 14, 1.05);
+    }
+
+    this.colliders.push({
+      minX: cx - 5.5,
+      maxX: cx + 5.5,
+      minZ: cz - 5.5,
+      maxZ: cz + 5.5,
+      height: 2,
+      kind: 'prop',
+    });
+
+    this.landmarks.push({
+      id: 'gandhi_udyan',
+      name: 'Gandhi Udyan',
+      shortLabel: 'GU',
+      x: cx,
+      z: cz,
+      color: '#51cf66',
+    });
+  }
+
+  private buildAlakhnathTemple(cx: number, cz: number): void {
+    const courtyard = new THREE.Mesh(
+      new THREE.BoxGeometry(36, 0.35, 36),
+      new THREE.MeshStandardMaterial({ color: 0xf5e8d6, roughness: 0.85 })
+    );
+    courtyard.position.set(cx, 0.18, cz);
+    courtyard.receiveShadow = true;
+    this.group.add(courtyard);
+
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xfff8ee, roughness: 0.65 });
+    const saffronMat = new THREE.MeshStandardMaterial({ color: 0xff7b00, roughness: 0.55 });
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xffd166,
+      metalness: 0.8,
+      roughness: 0.25,
+    });
+
+    const base = new THREE.Mesh(new THREE.BoxGeometry(16, 6, 16), wallMat);
+    base.position.set(cx, 3.2, cz);
+    base.castShadow = true;
+    this.group.add(base);
+
+    // Tiered Shikhara spire
+    const sh1 = new THREE.Mesh(new THREE.ConeGeometry(8.2, 9.5, 4), saffronMat);
+    sh1.rotation.y = Math.PI / 4;
+    sh1.position.set(cx, 10.6, cz);
+    sh1.castShadow = true;
+    this.group.add(sh1);
+
+    const sh2 = new THREE.Mesh(new THREE.ConeGeometry(3.5, 5.2, 8), wallMat);
+    sh2.position.set(cx, 15.8, cz);
+    this.group.add(sh2);
+
+    const kalash = new THREE.Mesh(new THREE.SphereGeometry(0.9, 10, 10), goldMat);
+    kalash.position.set(cx, 18.8, cz);
+    this.group.add(kalash);
+
+    // Temple flag
+    const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 4.5, 6), goldMat);
+    pole.position.set(cx, 21.2, cz);
+    this.group.add(pole);
+    const flag = new THREE.Mesh(
+      new THREE.BoxGeometry(2.6, 1.3, 0.12),
+      new THREE.MeshBasicMaterial({ color: 0xff5500 })
+    );
+    flag.position.set(cx + 1.3, 22.8, cz);
+    this.group.add(flag);
+
+    this.colliders.push({
+      minX: cx - 8.2,
+      maxX: cx + 8.2,
+      minZ: cz - 8.2,
+      maxZ: cz + 8.2,
+      height: 20,
+      kind: 'building',
+    });
+
+    this.landmarks.push({
+      id: 'alakhnath',
+      name: 'Alakhnath Temple',
+      shortLabel: 'AT',
+      x: cx,
+      z: cz,
+      color: '#ff7b00',
+    });
+  }
+
+  private buildPhoenixMall(cx: number, cz: number): void {
+    const plaza = new THREE.Mesh(
+      new THREE.BoxGeometry(40, 0.3, 40),
+      new THREE.MeshStandardMaterial({ color: 0xd8dce3, roughness: 0.78 })
+    );
+    plaza.position.set(cx, 0.15, cz);
+    this.group.add(plaza);
+
+    const body = new THREE.Mesh(
+      new THREE.BoxGeometry(30, 14, 24),
+      new THREE.MeshStandardMaterial({ color: 0x2b3a55, roughness: 0.25, metalness: 0.65 })
+    );
+    body.position.set(cx, 7.2, cz);
+    body.castShadow = true;
+    this.group.add(body);
+
+    const facade = new THREE.Mesh(
+      new THREE.BoxGeometry(26, 9, 0.8),
+      new THREE.MeshStandardMaterial({
+        color: 0x62d4ff,
+        emissive: 0x165e85,
+        emissiveIntensity: 0.45,
+        roughness: 0.15,
+        metalness: 0.8,
+      })
+    );
+    facade.position.set(cx, 7.6, cz + 12.1);
+    this.group.add(facade);
+
+    const signBand = new THREE.Mesh(
+      new THREE.BoxGeometry(30.4, 1.4, 24.4),
+      new THREE.MeshStandardMaterial({
+        color: 0xff5db1,
+        emissive: 0xff2e93,
+        emissiveIntensity: 0.55,
+      })
+    );
+    signBand.position.set(cx, 13.6, cz);
+    this.group.add(signBand);
+
+    this.colliders.push({
+      minX: cx - 15,
+      maxX: cx + 15,
+      minZ: cz - 12,
+      maxZ: cz + 12,
+      height: 15,
+      kind: 'building',
+    });
+
+    this.landmarks.push({
+      id: 'phoenix',
+      name: 'Phoenix United Mall',
+      shortLabel: 'PM',
+      x: cx,
+      z: cz,
+      color: '#ff5db1',
+    });
+  }
+
+  private buildBareillyJunction(cx: number, cz: number): void {
+    // Classic red-brick & cream heritage railway station building!
+    const brickMat = new THREE.MeshStandardMaterial({ color: 0xb24b3a, roughness: 0.82 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0xf6efe4, roughness: 0.68 });
+
+    const hall = new THREE.Mesh(new THREE.BoxGeometry(34, 8.5, 16), brickMat);
+    hall.position.set(cx, 4.4, cz);
+    hall.castShadow = true;
+    this.group.add(hall);
+
+    const portico = new THREE.Mesh(new THREE.BoxGeometry(14, 11.5, 18.5), trimMat);
+    portico.position.set(cx, 5.9, cz);
+    portico.castShadow = true;
+    this.group.add(portico);
+
+    // Heritage dome
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(3.8, 12, 10), brickMat);
+    dome.position.set(cx, 12.2, cz);
+    this.group.add(dome);
+
+    const signBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(16, 1.5, 0.5),
+      new THREE.MeshBasicMaterial({ color: 0xffc82c })
+    );
+    signBoard.position.set(cx, 9.6, cz - 9.4);
+    this.group.add(signBoard);
+
+    this.colliders.push({
+      minX: cx - 17,
+      maxX: cx + 17,
+      minZ: cz - 9.5,
+      maxZ: cz + 9.5,
+      height: 14,
+      kind: 'building',
+    });
+
+    this.landmarks.push({
+      id: 'junction',
+      name: 'Bareilly Junction',
+      shortLabel: 'BJ',
+      x: cx,
+      z: cz,
+      color: '#e63946',
+    });
+  }
+
+  private buildCanttGround(cx: number, cz: number): void {
+    const lawn = new THREE.Mesh(
+      new THREE.BoxGeometry(40, 0.28, 40),
+      new THREE.MeshStandardMaterial({ color: 0x4e9f52, roughness: 0.94 })
+    );
+    lawn.position.set(cx, 0.14, cz);
+    this.group.add(lawn);
+
+    for (const [dx, dz] of [
+      [-14, -14],
+      [14, -14],
+      [-14, 14],
+      [14, 14],
+    ]) {
+      this.addNeemTree(cx + dx, cz + dz, 1.1);
+    }
+
+    this.landmarks.push({
+      id: 'cantt',
+      name: 'Bareilly Cantt',
+      shortLabel: 'CT',
+      x: cx,
+      z: cz,
+      color: '#74c0fc',
+    });
+  }
+
+  private addBareillyBuilding(
     x: number,
     z: number,
     w: number,
     d: number,
     h: number,
-    isOceanfront: boolean
+    isBazaar: boolean
   ): void {
     const colorHex = PALETTE.buildings[Math.floor(this.rand() * PALETTE.buildings.length)];
     const bodyMat = new THREE.MeshStandardMaterial({
       color: colorHex,
-      roughness: 0.72,
-      metalness: 0.04,
+      roughness: 0.78,
+      metalness: 0.03,
     });
 
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bodyMat);
@@ -429,53 +802,36 @@ export class CityBuilder {
     mesh.receiveShadow = true;
     this.group.add(mesh);
 
-    // Rooftop stepped Art Deco crown
-    const crownH = 1.6 + this.rand() * 2.2;
-    const crownMat = new THREE.MeshStandardMaterial({
-      color: 0xffffff,
-      roughness: 0.6,
-    });
-    const crown = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, crownH, d * 0.72), crownMat);
-    crown.position.set(x, h + crownH / 2 + 0.2, z);
-    crown.castShadow = true;
-    this.group.add(crown);
+    // Parapet rooftop wall (iconic North Indian terrace roof)
+    const parapet = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.2, 0.85, d + 0.2),
+      new THREE.MeshStandardMaterial({ color: 0xfff8ee, roughness: 0.7 })
+    );
+    parapet.position.set(x, h + 0.6, z);
+    this.group.add(parapet);
 
-    // Stylish neon/pastel trim band near the roofline
-    if (isOceanfront || this.rand() > 0.52) {
-      const neonColor = PALETTE.neonTrim[Math.floor(this.rand() * PALETTE.neonTrim.length)];
-      const trimMat = new THREE.MeshStandardMaterial({
-        color: neonColor,
-        emissive: neonColor,
-        emissiveIntensity: 0.55,
-        roughness: 0.3,
-      });
-      const trim = new THREE.Mesh(new THREE.BoxGeometry(w + 0.28, 0.42, d + 0.28), trimMat);
-      trim.position.set(x, h - 0.5, z);
-      this.group.add(trim);
-    }
-
-    // Horizontal tinted window bands for crisp low-poly architectural rhythm
+    // Tinted window bands
     const winMat = new THREE.MeshStandardMaterial({
-      color: 0x2b4560,
-      roughness: 0.2,
-      metalness: 0.6,
+      color: 0x2f3e4f,
+      roughness: 0.25,
+      metalness: 0.5,
     });
-    const floors = Math.max(2, Math.floor((h - 3) / 4.2));
+    const floors = Math.max(1, Math.floor((h - 2.5) / 3.9));
     for (let f = 1; f <= floors; f++) {
-      const wy = 2.6 + f * 3.8;
-      if (wy > h - 1.5) break;
-      const band = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, 1.35, d + 0.14), winMat);
+      const wy = 2.4 + f * 3.6;
+      if (wy > h - 1.2) break;
+      const band = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, 1.2, d + 0.14), winMat);
       band.position.set(x, wy, z);
       this.group.add(band);
     }
 
-    // Ground floor awning
+    // Colorful Kutubkhana Bazaar / shopfront awnings
     const awningColor = PALETTE.awnings[Math.floor(this.rand() * PALETTE.awnings.length)];
     const awning = new THREE.Mesh(
-      new THREE.BoxGeometry(w + 0.9, 0.35, d + 0.9),
-      new THREE.MeshStandardMaterial({ color: awningColor, roughness: 0.6 })
+      new THREE.BoxGeometry(w + (isBazaar ? 1.5 : 0.85), 0.35, d + (isBazaar ? 1.5 : 0.85)),
+      new THREE.MeshStandardMaterial({ color: awningColor, roughness: 0.65 })
     );
-    awning.position.set(x, 3.2, z);
+    awning.position.set(x, 3.1, z);
     this.group.add(awning);
 
     this.colliders.push({
@@ -490,44 +846,28 @@ export class CityBuilder {
     this.footprints.push({ x, z, w, d, h, color: colorHex });
   }
 
-  private addPalmTree(x: number, z: number, scale = 1): void {
+  private addNeemTree(x: number, z: number, scale = 1): void {
     const g = new THREE.Group();
     g.position.set(x, 0.2, z);
 
-    const trunkH = 6.5 * scale;
-    const leanX = (this.rand() - 0.5) * 0.9;
-    const leanZ = (this.rand() - 0.5) * 0.9;
-
-    const trunkMat = new THREE.MeshStandardMaterial({ color: PALETTE.palmTrunk, roughness: 0.95 });
+    const trunkH = 3.6 * scale;
     const trunk = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.18 * scale, 0.34 * scale, trunkH, 6),
-      trunkMat
+      new THREE.CylinderGeometry(0.22 * scale, 0.34 * scale, trunkH, 6),
+      new THREE.MeshStandardMaterial({ color: PALETTE.treeTrunk, roughness: 0.95 })
     );
-    trunk.position.set(leanX * 0.5, trunkH / 2, leanZ * 0.5);
-    trunk.rotation.z = -leanX * 0.08;
-    trunk.rotation.x = leanZ * 0.08;
+    trunk.position.y = trunkH / 2;
     trunk.castShadow = true;
     g.add(trunk);
 
-    const crownPos = new THREE.Vector3(leanX, trunkH, leanZ);
-    const frondCount = 6;
-    for (let i = 0; i < frondCount; i++) {
-      const ang = (i / frondCount) * Math.PI * 2 + this.rand() * 0.25;
-      const frondMat = new THREE.MeshStandardMaterial({
-        color: i % 2 === 0 ? PALETTE.palmLeaf : PALETTE.palmLeafAlt,
-        roughness: 0.72,
-      });
-      const frond = new THREE.Mesh(new THREE.BoxGeometry(0.75 * scale, 0.14 * scale, 3.3 * scale), frondMat);
-      frond.position.set(
-        crownPos.x + Math.cos(ang) * 1.35 * scale,
-        crownPos.y - 0.25 * scale,
-        crownPos.z + Math.sin(ang) * 1.35 * scale
-      );
-      frond.rotation.y = -ang + Math.PI / 2;
-      frond.rotation.x = 0.42;
-      frond.castShadow = true;
-      g.add(frond);
-    }
+    const crownMat = new THREE.MeshStandardMaterial({
+      color: this.rand() > 0.5 ? PALETTE.treeLeaf : PALETTE.treeLeafAlt,
+      roughness: 0.82,
+    });
+    const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(2.3 * scale, 0), crownMat);
+    crown.position.y = trunkH + 1.45 * scale;
+    crown.scale.set(1.15, 0.85, 1.15);
+    crown.castShadow = true;
+    g.add(crown);
 
     this.group.add(g);
   }
@@ -549,16 +889,15 @@ export class CityBuilder {
   }
 
   private buildOuterBorder(): void {
-    // Low pastel concrete seawall / city perimeter hedges
-    const hedgeMat = new THREE.MeshStandardMaterial({ color: 0x3f9c57, roughness: 0.9 });
-    const len = HALF_CITY * 2 + 40;
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0x3f8a4c, roughness: 0.9 });
+    const len = HALF_CITY * 2 + 44;
     const positions = [
       { x: CITY_MIN_X - 20, z: 0, w: 3, d: len },
       { x: -10, z: CITY_MIN_Z - 20, w: len, d: 3 },
-      { x: -10, z: CITY_MAX_Z + 20, w: len, d: 3 },
+      { x: -10, z: CITY_MAX_Z + 24, w: len, d: 3 },
     ];
     for (const p of positions) {
-      const m = new THREE.Mesh(new THREE.BoxGeometry(p.w, 1.5, p.d), hedgeMat);
+      const m = new THREE.Mesh(new THREE.BoxGeometry(p.w, 1.5, p.d), wallMat);
       m.position.set(p.x, 0.75, p.z);
       m.receiveShadow = true;
       this.group.add(m);

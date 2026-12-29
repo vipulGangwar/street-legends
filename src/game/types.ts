@@ -11,17 +11,10 @@ export interface AABB {
 
 export interface RoadNode {
   id: number;
-  ix: number; // grid intersection x index
-  iz: number; // grid intersection z index
+  ix: number;
+  iz: number;
   x: number;
   z: number;
-}
-
-export interface SidewalkCorner {
-  x: number;
-  z: number;
-  bx: number;
-  bz: number;
 }
 
 export interface BuildingFootprint {
@@ -30,6 +23,15 @@ export interface BuildingFootprint {
   w: number;
   d: number;
   h: number;
+  color: string;
+}
+
+export interface LandmarkDef {
+  id: string;
+  name: string;
+  shortLabel: string;
+  x: number;
+  z: number;
   color: string;
 }
 
@@ -53,22 +55,25 @@ export interface DebugLabel {
 
 export interface HudSnapshot {
   mode: GameMode;
+  district: string;
   health: number;
   maxHealth: number;
   stamina: number;
   cash: number;
   wantedStars: number;
   evading: boolean;
-  evadeProgress: number; // 0..1
+  evadeProgress: number;
   inVehicle: boolean;
+  nearVehicle: boolean;
   vehicleName: string;
   speedKmh: number;
   gear: string;
-  bustedProgress: number; // 0..1
+  bustedProgress: number;
   prompt: string | null;
   toast: string | null;
   muted: boolean;
   showAiLabels: boolean;
+  touchControlsEnabled: boolean;
   activePoliceCount: number;
   npcStats: {
     fleeing: number;
@@ -80,5 +85,6 @@ export interface HudSnapshot {
   trafficBlips: Array<{ x: number; z: number; heading: number }>;
   policeBlips: Array<{ x: number; z: number; heading: number; chasing: boolean }>;
   npcBlips: Array<{ x: number; z: number; state: NPCState }>;
+  landmarks: LandmarkDef[];
   debugLabels: DebugLabel[];
 }

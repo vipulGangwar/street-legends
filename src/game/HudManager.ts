@@ -3,7 +3,6 @@ import {
   BEACH_START_X,
   BEACH_WIDTH,
   CITY_MAX_X,
-  CITY_MAX_Z,
   CITY_MIN_X,
   CITY_MIN_Z,
   GRID_BLOCKS,
@@ -11,10 +10,12 @@ import {
   ROAD_WIDTH,
   roadCenterCoord,
 } from './config';
+import { InputManager } from './InputManager';
 import { BuildingFootprint, HudSnapshot } from './types';
 
 export class HudManager {
   private root: HTMLElement;
+  private input: InputManager;
   private titleEl!: HTMLElement;
   private playHudEl!: HTMLElement;
   private statusOverlayEl!: HTMLElement;
@@ -24,6 +25,7 @@ export class HudManager {
   private evadeBarWrap!: HTMLElement;
   private evadeBarFill!: HTMLElement;
   private cashEl!: HTMLElement;
+  private districtEl!: HTMLElement;
   private healthFill!: HTMLElement;
   private staminaFill!: HTMLElement;
   private speedWrap!: HTMLElement;
@@ -37,20 +39,31 @@ export class HudManager {
   private aiBadgeEl!: HTMLElement;
   private aiBtn!: HTMLButtonElement;
   private muteBtn!: HTMLButtonElement;
+  private padBtn!: HTMLButtonElement;
+  private touchLayer!: HTMLElement;
+  private joyBase!: HTMLElement;
+  private joyKnob!: HTMLElement;
+  private footActions!: HTMLElement;
+  private carActions!: HTMLElement;
+  private btnEnterCar!: HTMLButtonElement;
   private minimapCanvas!: HTMLCanvasElement;
   private minimapCtx!: CanvasRenderingContext2D;
   private labelsLayer!: HTMLElement;
   private footprints: BuildingFootprint[] = [];
+  private joyTouchId: number | null = null;
 
   public onStartClick: (() => void) | null = null;
   public onRestartClick: (() => void) | null = null;
   public onToggleMute: (() => void) | null = null;
   public onToggleAiLabels: (() => void) | null = null;
+  public onToggleTouchControls: (() => void) | null = null;
 
-  constructor(root: HTMLElement, footprints: BuildingFootprint[]) {
+  constructor(root: HTMLElement, footprints: BuildingFootprint[], input: InputManager) {
     this.root = root;
     this.footprints = footprints;
+    this.input = input;
     this.buildDom();
+    this.bindTouchControls();
   }
 
   private buildDom(): void {
@@ -58,9 +71,9 @@ export class HudManager {
       <!-- Title Overlay -->
       <div class="sl-title-overlay" id="sl-title">
         <div class="sl-title-card">
-          <div class="sl-eyebrow">MIAMI SUNSET OPEN WORLD</div>
+          <div class="sl-eyebrow">BAREILLY, UP · OPEN WORLD 3D</div>
           <h1 class="sl-logo">STREET<br /><span>LEGENDS</span></h1>
-          <p class="sl-subtitle">Roam the sunny strip, boost rides, outsmart reactive AI pedestrians, traffic &amp; VCPD cruisers.</p>
+          <p class="sl-subtitle">Cruise from <strong>Jhumka Tiraha</strong> to <strong>Civil Lines</strong>, <strong>Kutubkhana Bazaar</strong>, <strong>Bareilly Junction</strong> &amp; <strong>Ramganga Ghat</strong>. Outsmart AI traffic, pedestrians &amp; UP Police 112.</p>
           <button class="sl-btn-play" id="sl-btn-play">PLAY</button>
           <div class="sl-controls-grid">
             <div><span>WASD</span> Move / Drive</div>
@@ -69,7 +82,7 @@ export class HudManager {
             <div><span>SPACE</span> Jump / Drift</div>
             <div><span>H</span> Horn (Scare NPCs)</div>
             <div><span>TAB</span> AI Brain Overlay</div>
-            <div><span>DRAG</span> Orbit Camera</div>
+            <div><span>MOBILE</span> Touch Joystick &amp; Pedals</div>
             <div><span>M</span> Mute Audio</div>
           </div>
         </div>
@@ -79,28 +92,30 @@ export class HudManager {
       <div class="sl-hud" id="sl-hud">
         <div class="sl-top-right">
           <div class="sl-toolbar">
+            <button class="sl-icon-btn" id="sl-pad-btn" title="Toggle Touch Controls">PAD</button>
             <button class="sl-icon-btn" id="sl-ai-btn" title="Toggle AI State Labels (Tab)">AI: OFF</button>
             <button class="sl-icon-btn" id="sl-mute-btn" title="Mute / Unmute (M)">SFX</button>
           </div>
           <div class="sl-stars" id="sl-stars"></div>
           <div class="sl-evade-wrap" id="sl-evade-wrap">
-            <div class="sl-evade-label">EVADING POLICE</div>
+            <div class="sl-evade-label">EVADING UP POLICE</div>
             <div class="sl-bar"><div class="sl-bar-fill sl-evade-fill" id="sl-evade-fill"></div></div>
           </div>
-          <div class="sl-cash" id="sl-cash">$1,250</div>
+          <div class="sl-cash" id="sl-cash">₹1,250</div>
           <div class="sl-ai-badge" id="sl-ai-badge">AI: 0 fleeing · 0 curious</div>
         </div>
 
         <div class="sl-toast" id="sl-toast"></div>
 
         <div class="sl-busted-wrap" id="sl-busted-wrap">
-          <div class="sl-busted-label">BUSTED! HOLD ON OR ESCAPE</div>
+          <div class="sl-busted-label">BUSTED BY UP POLICE!</div>
           <div class="sl-bar sl-busted-bar"><div class="sl-bar-fill sl-busted-fill" id="sl-busted-fill"></div></div>
         </div>
 
         <div class="sl-prompt" id="sl-prompt"></div>
 
-        <div class="sl-bottom-left">
+        <div class="sl-bottom-left" id="sl-minimap-dock">
+          <div class="sl-district-pill" id="sl-district">Civil Lines</div>
           <div class="sl-minimap-frame">
             <canvas id="sl-minimap" width="176" height="176"></canvas>
             <div class="sl-minimap-n">N</div>
@@ -118,11 +133,36 @@ export class HudManager {
         </div>
 
         <div class="sl-bottom-right" id="sl-speed-wrap">
-          <div class="sl-veh-name" id="sl-veh-name">VICE COUPE</div>
+          <div class="sl-veh-name" id="sl-veh-name">BAREILLY GT</div>
           <div class="sl-speed-row">
             <span class="sl-speed-val" id="sl-speed-val">0</span>
             <span class="sl-speed-unit">KM/H</span>
             <span class="sl-gear" id="sl-gear">N</span>
+          </div>
+        </div>
+
+        <!-- Mobile Touch Controls Overlay -->
+        <div class="sl-touch-layer" id="sl-touch-layer">
+          <div class="sl-joy-base" id="sl-joy-base">
+            <div class="sl-joy-knob" id="sl-joy-knob"></div>
+          </div>
+
+          <div class="sl-touch-actions" id="sl-foot-actions">
+            <button class="sl-tbtn sl-tbtn-accent" id="sl-tbtn-enter">CAR</button>
+            <button class="sl-tbtn" id="sl-tbtn-jump">JUMP</button>
+            <button class="sl-tbtn sl-tbtn-wide" id="sl-tbtn-sprint">RUN</button>
+          </div>
+
+          <div class="sl-touch-actions sl-car-actions" id="sl-car-actions">
+            <div class="sl-car-row-top">
+              <button class="sl-tbtn sl-tbtn-sm" id="sl-tbtn-horn">HORN</button>
+              <button class="sl-tbtn sl-tbtn-sm sl-tbtn-exit" id="sl-tbtn-exit">EXIT</button>
+            </div>
+            <div class="sl-car-row-mid">
+              <button class="sl-tbtn sl-tbtn-brake" id="sl-tbtn-brake">BRK</button>
+              <button class="sl-tbtn sl-tbtn-drift" id="sl-tbtn-drift">DRIFT</button>
+              <button class="sl-tbtn sl-tbtn-gas" id="sl-tbtn-gas">GAS</button>
+            </div>
           </div>
         </div>
 
@@ -132,7 +172,7 @@ export class HudManager {
       <!-- Busted / Wasted Overlay -->
       <div class="sl-status-overlay" id="sl-status-overlay">
         <div class="sl-status-title" id="sl-status-title">BUSTED</div>
-        <div class="sl-status-sub" id="sl-status-sub">The VCPD caught up to you.</div>
+        <div class="sl-status-sub" id="sl-status-sub">UP Police caught up to you.</div>
         <button class="sl-btn-play" id="sl-btn-restart">RESPAWN</button>
       </div>
     `;
@@ -146,6 +186,7 @@ export class HudManager {
     this.evadeBarWrap = this.root.querySelector('#sl-evade-wrap')!;
     this.evadeBarFill = this.root.querySelector('#sl-evade-fill')!;
     this.cashEl = this.root.querySelector('#sl-cash')!;
+    this.districtEl = this.root.querySelector('#sl-district')!;
     this.healthFill = this.root.querySelector('#sl-hp-fill')!;
     this.staminaFill = this.root.querySelector('#sl-sp-fill')!;
     this.speedWrap = this.root.querySelector('#sl-speed-wrap')!;
@@ -159,11 +200,17 @@ export class HudManager {
     this.aiBadgeEl = this.root.querySelector('#sl-ai-badge')!;
     this.aiBtn = this.root.querySelector('#sl-ai-btn')!;
     this.muteBtn = this.root.querySelector('#sl-mute-btn')!;
+    this.padBtn = this.root.querySelector('#sl-pad-btn')!;
+    this.touchLayer = this.root.querySelector('#sl-touch-layer')!;
+    this.joyBase = this.root.querySelector('#sl-joy-base')!;
+    this.joyKnob = this.root.querySelector('#sl-joy-knob')!;
+    this.footActions = this.root.querySelector('#sl-foot-actions')!;
+    this.carActions = this.root.querySelector('#sl-car-actions')!;
+    this.btnEnterCar = this.root.querySelector('#sl-tbtn-enter')!;
     this.minimapCanvas = this.root.querySelector('#sl-minimap')!;
     this.minimapCtx = this.minimapCanvas.getContext('2d')!;
     this.labelsLayer = this.root.querySelector('#sl-labels-layer')!;
 
-    // Build 5 star icons
     this.starsEl.innerHTML = Array.from({ length: 5 })
       .map(() => `<span class="sl-star">★</span>`)
       .join('');
@@ -180,11 +227,136 @@ export class HudManager {
     this.muteBtn.addEventListener('click', () => {
       this.onToggleMute?.();
     });
+    this.padBtn.addEventListener('click', () => {
+      this.onToggleTouchControls?.();
+    });
+  }
+
+  private bindTouchControls(): void {
+    // Virtual Analog Joystick (multi-touch + pointer safe)
+    const updateJoy = (clientX: number, clientY: number) => {
+      const rect = this.joyBase.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2;
+      const cy = rect.top + rect.height / 2;
+      const maxR = rect.width * 0.38;
+      let dx = clientX - cx;
+      let dy = clientY - cy;
+      const dist = Math.hypot(dx, dy);
+      if (dist > maxR) {
+        dx = (dx / dist) * maxR;
+        dy = (dy / dist) * maxR;
+      }
+      this.joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      this.input.virtualJoyX = dx / maxR;
+      this.input.virtualJoyY = -dy / maxR;
+    };
+
+    const resetJoy = () => {
+      this.joyTouchId = null;
+      this.joyKnob.style.transform = 'translate(0px, 0px)';
+      this.input.virtualJoyX = 0;
+      this.input.virtualJoyY = 0;
+    };
+
+    this.joyBase.addEventListener(
+      'touchstart',
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const t = e.changedTouches[0];
+        this.joyTouchId = t.identifier;
+        updateJoy(t.clientX, t.clientY);
+      },
+      { passive: false }
+    );
+    this.joyBase.addEventListener(
+      'touchmove',
+      (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          const t = e.changedTouches[i];
+          if (t.identifier === this.joyTouchId) {
+            updateJoy(t.clientX, t.clientY);
+            break;
+          }
+        }
+      },
+      { passive: false }
+    );
+    this.joyBase.addEventListener('touchend', (e) => {
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === this.joyTouchId) resetJoy();
+      }
+    });
+    this.joyBase.addEventListener('touchcancel', resetJoy);
+
+    // Also allow mouse dragging the joystick when testing PAD mode on desktop
+    let mouseJoy = false;
+    this.joyBase.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      mouseJoy = true;
+      updateJoy(e.clientX, e.clientY);
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (mouseJoy) updateJoy(e.clientX, e.clientY);
+    });
+    window.addEventListener('mouseup', () => {
+      if (mouseJoy) {
+        mouseJoy = false;
+        resetJoy();
+      }
+    });
+
+    const bindHold = (selector: string, onChange: (down: boolean) => void) => {
+      const btn = this.root.querySelector(selector) as HTMLButtonElement;
+      const start = (e: Event) => {
+        e.preventDefault();
+        e.stopPropagation();
+        btn.classList.add('is-pressed');
+        onChange(true);
+      };
+      const end = (e: Event) => {
+        e.preventDefault();
+        e.stopPropagation();
+        btn.classList.remove('is-pressed');
+        onChange(false);
+      };
+      btn.addEventListener('touchstart', start, { passive: false });
+      btn.addEventListener('touchend', end, { passive: false });
+      btn.addEventListener('touchcancel', end, { passive: false });
+      btn.addEventListener('mousedown', start);
+      btn.addEventListener('mouseup', end);
+      btn.addEventListener('mouseleave', end);
+    };
+
+    const bindTap = (selector: string, action: 'interact' | 'jump' | 'horn') => {
+      const btn = this.root.querySelector(selector) as HTMLButtonElement;
+      const tap = (e: Event) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.input.triggerVirtual(action);
+      };
+      btn.addEventListener('touchstart', tap, { passive: false });
+      btn.addEventListener('mousedown', tap);
+    };
+
+    bindHold('#sl-tbtn-sprint', (v) => (this.input.virtualSprint = v));
+    bindHold('#sl-tbtn-gas', (v) => (this.input.virtualGas = v));
+    bindHold('#sl-tbtn-brake', (v) => (this.input.virtualBrake = v));
+    bindHold('#sl-tbtn-drift', (v) => (this.input.virtualHandbrake = v));
+
+    bindTap('#sl-tbtn-enter', 'interact');
+    bindTap('#sl-tbtn-exit', 'interact');
+    bindTap('#sl-tbtn-jump', 'jump');
+    bindTap('#sl-tbtn-horn', 'horn');
   }
 
   public update(snap: HudSnapshot, camera: THREE.Camera): void {
     this.titleEl.classList.toggle('is-visible', snap.mode === 'TITLE');
     this.playHudEl.classList.toggle('is-visible', snap.mode === 'PLAYING');
+    this.root.classList.toggle('is-touch-mode', snap.touchControlsEnabled);
 
     const showEnd = snap.mode === 'BUSTED' || snap.mode === 'WASTED';
     this.statusOverlayEl.classList.toggle('is-visible', showEnd);
@@ -194,14 +366,23 @@ export class HudManager {
         'sl-status-title ' + (snap.mode === 'BUSTED' ? 'is-busted' : 'is-wasted');
       this.statusSubEl.textContent =
         snap.mode === 'BUSTED'
-          ? 'VCPD cruisers boxed you in. Press Space or Respawn to hit the streets again.'
-          : 'You were knocked out. Press Space or Respawn to jump back in.';
+          ? 'UP Police 112 boxed you in. Tap Respawn or press Space to play again.'
+          : 'You were knocked out. Tap Respawn or press Space to jump back in.';
     }
 
     if (snap.mode !== 'PLAYING') {
       this.labelsLayer.innerHTML = '';
       return;
     }
+
+    // Touch controls visibility & context switch
+    this.touchLayer.classList.toggle('is-visible', snap.touchControlsEnabled);
+    this.footActions.style.display = snap.inVehicle ? 'none' : 'grid';
+    this.carActions.style.display = snap.inVehicle ? 'flex' : 'none';
+    this.btnEnterCar.classList.toggle('is-ready', snap.nearVehicle);
+
+    this.padBtn.classList.toggle('is-on', snap.touchControlsEnabled);
+    this.padBtn.textContent = snap.touchControlsEnabled ? 'PAD: ON' : 'PAD';
 
     // Stars
     const starNodes = this.starsEl.querySelectorAll('.sl-star');
@@ -214,7 +395,8 @@ export class HudManager {
     this.evadeBarWrap.classList.toggle('is-visible', snap.wantedStars > 0 && snap.evading);
     this.evadeBarFill.style.width = `${Math.round(snap.evadeProgress * 100)}%`;
 
-    this.cashEl.textContent = `$${snap.cash.toLocaleString()}`;
+    this.cashEl.textContent = `₹${snap.cash.toLocaleString('en-IN')}`;
+    this.districtEl.textContent = snap.district;
     this.healthFill.style.width = `${Math.max(0, Math.min(100, (snap.health / snap.maxHealth) * 100))}%`;
     this.staminaFill.style.width = `${Math.max(0, Math.min(100, snap.stamina))}%`;
 
@@ -232,7 +414,7 @@ export class HudManager {
       this.gearVal.textContent = snap.gear;
     }
 
-    this.promptEl.classList.toggle('is-visible', Boolean(snap.prompt));
+    this.promptEl.classList.toggle('is-visible', Boolean(snap.prompt) && !snap.touchControlsEnabled);
     if (snap.prompt) this.promptEl.textContent = snap.prompt;
 
     this.toastEl.classList.toggle('is-visible', Boolean(snap.toast));
@@ -251,7 +433,7 @@ export class HudManager {
     const h = this.minimapCanvas.height;
     const cx = w / 2;
     const cy = h / 2;
-    const scale = 0.65; // px per meter
+    const scale = 0.62;
 
     ctx.clearRect(0, 0, w, h);
     ctx.save();
@@ -259,7 +441,6 @@ export class HudManager {
     ctx.arc(cx, cy, cx - 2, 0, Math.PI * 2);
     ctx.clip();
 
-    // Dark map base
     ctx.fillStyle = '#1b2230';
     ctx.fillRect(0, 0, w, h);
 
@@ -268,17 +449,17 @@ export class HudManager {
       y: cy + (wz - snap.playerPos.z) * scale,
     });
 
-    // Beach & Ocean on +X
-    const beachStart = toMap(BEACH_START_X, CITY_MIN_Z - 200);
-    ctx.fillStyle = '#c8ae7e';
-    ctx.fillRect(beachStart.x, beachStart.y, BEACH_WIDTH * scale, 1000 * scale);
+    // Ramganga riverbank & water
+    const bankStart = toMap(BEACH_START_X, CITY_MIN_Z - 200);
+    ctx.fillStyle = '#c4ac7f';
+    ctx.fillRect(bankStart.x, bankStart.y, BEACH_WIDTH * scale, 1000 * scale);
 
-    const oceanStart = toMap(OCEAN_START_X, CITY_MIN_Z - 200);
-    ctx.fillStyle = '#0e8ea8';
-    ctx.fillRect(oceanStart.x, oceanStart.y, 400 * scale, 1000 * scale);
+    const riverStart = toMap(OCEAN_START_X, CITY_MIN_Z - 200);
+    ctx.fillStyle = '#1d788c';
+    ctx.fillRect(riverStart.x, riverStart.y, 400 * scale, 1000 * scale);
 
     // Roads
-    ctx.fillStyle = '#394256';
+    ctx.fillStyle = '#3b4254';
     const roadCount = GRID_BLOCKS + 1;
     const span = (CITY_MAX_X - CITY_MIN_X) * scale;
     const rwPx = ROAD_WIDTH * scale;
@@ -292,10 +473,25 @@ export class HudManager {
     }
 
     // Building footprints
-    ctx.fillStyle = '#283144';
+    ctx.fillStyle = '#2a3244';
     for (const b of this.footprints) {
       const p = toMap(b.x - b.w / 2, b.z - b.d / 2);
       ctx.fillRect(p.x, p.y, b.w * scale, b.d * scale);
+    }
+
+    // Bareilly Landmark badges on the radar!
+    ctx.font = 'bold 8px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const lm of snap.landmarks) {
+      const p = toMap(lm.x, lm.z);
+      if (p.x < -10 || p.x > w + 10 || p.y < -10 || p.y > h + 10) continue;
+      ctx.fillStyle = lm.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#101420';
+      ctx.fillText(lm.shortLabel, p.x, p.y + 0.5);
     }
 
     // AI NPC dots
@@ -323,7 +519,7 @@ export class HudManager {
       ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
     }
 
-    // Police blips (flashing red/blue when chasing!)
+    // UP Police blips
     const flash = Math.floor(performance.now() / 160) % 2 === 0;
     for (const cop of snap.policeBlips) {
       const p = toMap(cop.x, cop.z);
@@ -336,12 +532,11 @@ export class HudManager {
       ctx.stroke();
     }
 
-    // Player chevron in center
+    // Player chevron
     ctx.save();
     ctx.translate(cx, cy);
-    // heading 0 faces +Z (down on map), so rotate -heading + PI
     ctx.rotate(-snap.playerPos.heading + Math.PI);
-    ctx.fillStyle = '#ff4fa3';
+    ctx.fillStyle = '#ff9933';
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1.6;
     ctx.beginPath();

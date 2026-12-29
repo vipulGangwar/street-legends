@@ -2,10 +2,11 @@ import * as THREE from 'three';
 import { AudioEngine } from './AudioEngine';
 import { CityBuilder } from './CityBuilder';
 import {
-  BEACH_START_X,
   GRID_BLOCKS,
   LANE_OFFSET,
   PALETTE,
+  blockCenterCoord,
+  getBareillyDistrict,
   roadCenterCoord,
 } from './config';
 import { HudManager } from './HudManager';
@@ -39,7 +40,8 @@ export class Game {
 
   private mode: GameMode = 'TITLE';
   private showAiLabels = false;
-  private camYaw = Math.PI; // looking north/down the strip
+  private touchControlsEnabled = false;
+  private camYaw = Math.PI;
   private camPitch = 0.28;
   private camDist = 11.5;
   private camLookAt = new THREE.Vector3();
@@ -59,10 +61,10 @@ export class Game {
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.08;
+    this.renderer.toneMappingExposure = 1.06;
 
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.FogExp2(PALETTE.fog, 0.0032);
+    this.scene.fog = new THREE.FogExp2(PALETTE.fog, 0.003);
 
     this.camera = new THREE.PerspectiveCamera(
       62,
@@ -71,11 +73,10 @@ export class Game {
       900
     );
 
-    // Sunny Miami lighting
-    const hemi = new THREE.HemisphereLight(0x9bd6ff, 0xf2c9a0, 0.85);
+    const hemi = new THREE.HemisphereLight(0xa3d2ff, 0xe8c499, 0.88);
     this.scene.add(hemi);
 
-    this.sunLight = new THREE.DirectionalLight(PALETTE.sun, 1.8);
+    this.sunLight = new THREE.DirectionalLight(PALETTE.sun, 1.82);
     this.sunLight.position.set(85, 110, -100);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
@@ -90,6 +91,12 @@ export class Game {
     this.scene.add(this.sunLight);
     this.scene.add(this.sunLight.target);
 
+    // Auto-enable touch controls on phones / tablets / coarse pointers
+    this.touchControlsEnabled =
+      window.matchMedia('(pointer: coarse)').matches ||
+      'ontouchstart' in window ||
+      window.innerWidth <= 900;
+
     this.input = new InputManager(canvas);
     this.audio = new AudioEngine();
     this.wanted = new WantedSystem();
@@ -98,7 +105,7 @@ export class Game {
     this.city.build();
     this.scene.add(this.city.group);
 
-    this.hud = new HudManager(hudRoot, this.city.footprints);
+    this.hud = new HudManager(hudRoot, this.city.footprints, this.input);
     this.hud.onStartClick = () => this.startGame();
     this.hud.onRestartClick = () => this.restartGame();
     this.hud.onToggleMute = () => this.toggleMute();
@@ -106,18 +113,24 @@ export class Game {
       this.showAiLabels = !this.showAiLabels;
       this.showToast(this.showAiLabels ? 'AI Brain Overlay Enabled' : 'AI Brain Overlay Hidden');
     };
+    this.hud.onToggleTouchControls = () => {
+      this.touchControlsEnabled = !this.touchControlsEnabled;
+      this.showToast(
+        this.touchControlsEnabled ? 'Mobile Touch Controls ON' : 'Mobile Touch Controls OFF'
+      );
+    };
 
-    // Spawn player right along vibrant Ocean Drive facing the skyline & parked sports coupe
-    const startX = roadCenterCoord(GRID_BLOCKS);
-    const startZ = roadCenterCoord(3) + 12;
-    this.player = new Player(startX + 4.5, startZ - 2);
+    // Spawn player right near iconic Jhumka Tiraha looking straight at the golden Jhumka monument!
+    const startX = roadCenterCoord(1) + 3;
+    const startZ = roadCenterCoord(2) + 6;
+    this.player = new Player(startX, startZ);
     this.player.heading = Math.PI;
     this.scene.add(this.player.mesh);
 
     this.spawnHeroCars();
     this.spawnTraffic(14);
     this.spawnPolice(3);
-    this.spawnNPCs(34);
+    this.spawnNPCs(36);
 
     window.addEventListener('resize', this.onResize);
     this.lastTime = performance.now();
@@ -125,26 +138,25 @@ export class Game {
   }
 
   private spawnHeroCars(): void {
-    const oceanX = roadCenterCoord(GRID_BLOCKS);
-    const zBase = roadCenterCoord(3);
+    // Starter sports car right next to the player at Jhumka Tiraha
+    const jhumkaRoadX = roadCenterCoord(1);
+    const jhumkaRoadZ = roadCenterCoord(2);
+    this.addVehicle(new Vehicle('coupe', jhumkaRoadX - LANE_OFFSET, jhumkaRoadZ + 2, Math.PI, 0xff6b00));
 
-    const starter = new Vehicle('coupe', oceanX + LANE_OFFSET, zBase, Math.PI, 0xff4f9a);
-    this.addVehicle(starter);
-
-    const cabrio = new Vehicle('convertible', oceanX - LANE_OFFSET, zBase - 26, 0, 0x29e3d7);
-    this.addVehicle(cabrio);
-
-    const muscle = new Vehicle(
-      'muscle',
-      roadCenterCoord(3) + LANE_OFFSET,
-      roadCenterCoord(2),
-      0,
-      0xff5c33
+    // Cabrio near Civil Lines / Gandhi Udyan
+    this.addVehicle(
+      new Vehicle('convertible', roadCenterCoord(2) - LANE_OFFSET, roadCenterCoord(2) + 12, Math.PI, 0x2a9d8f)
     );
-    this.addVehicle(muscle);
 
-    const beachSuv = new Vehicle('suv', BEACH_START_X - 4, zBase + 38, Math.PI * 0.5, 0xf4f4f4);
-    this.addVehicle(beachSuv);
+    // Muscle car near Phoenix Mall
+    this.addVehicle(
+      new Vehicle('muscle', roadCenterCoord(4) + LANE_OFFSET, roadCenterCoord(1) + 18, 0, 0xd62828)
+    );
+
+    // UP Scorp SUV near Bareilly Junction
+    this.addVehicle(
+      new Vehicle('suv', roadCenterCoord(3) - LANE_OFFSET, roadCenterCoord(5) - 6, Math.PI * 0.5, 0xf4f4f4)
+    );
   }
 
   private spawnTraffic(count: number): void {
@@ -156,10 +168,11 @@ export class Game {
       const sign = Math.random() > 0.5 ? 1 : -1;
       const dx = horizontal ? sign : 0;
       const dz = horizontal ? 0 : sign;
-      const rightX = -dz;
-      const rightZ = dx;
-      const x = roadCenterCoord(gx) + rightX * LANE_OFFSET;
-      const z = roadCenterCoord(gz) + rightZ * LANE_OFFSET;
+      // Left-hand Indian lane offset
+      const leftX = dz;
+      const leftZ = -dx;
+      const x = roadCenterCoord(gx) + leftX * LANE_OFFSET;
+      const z = roadCenterCoord(gz) + leftZ * LANE_OFFSET;
       const heading = Math.atan2(dx, dz);
       const kind = kinds[Math.floor(Math.random() * kinds.length)];
       const v = new Vehicle(kind, x, z, heading);
@@ -172,7 +185,7 @@ export class Game {
     for (let i = 0; i < count; i++) {
       const gx = Math.floor(Math.random() * (GRID_BLOCKS + 1));
       const gz = Math.floor(Math.random() * (GRID_BLOCKS + 1));
-      const v = new Vehicle('police', roadCenterCoord(gx) - LANE_OFFSET, roadCenterCoord(gz), 0);
+      const v = new Vehicle('police', roadCenterCoord(gx) + LANE_OFFSET, roadCenterCoord(gz), 0);
       this.addVehicle(v);
       this.policeAIs.push(new PoliceAI(v, gx, gz));
     }
@@ -196,18 +209,18 @@ export class Game {
   private startGame(): void {
     this.audio.unlock();
     this.mode = 'PLAYING';
-    this.showToast('Welcome to Street Legends! Press F near any car to drive.');
+    this.showToast('Welcome to Bareilly! You are at Jhumka Tiraha.');
   }
 
   private restartGame(): void {
     this.audio.unlock();
     this.wanted.reset();
     this.bustedTimer = 0;
-    const startX = roadCenterCoord(GRID_BLOCKS) + 4.5;
-    const startZ = roadCenterCoord(3) + 10;
+    const startX = roadCenterCoord(1) + 3;
+    const startZ = roadCenterCoord(2) + 6;
     this.player.reset(startX, startZ);
     this.mode = 'PLAYING';
-    this.showToast('Back on the strip.');
+    this.showToast('Respawned at Jhumka Tiraha.');
   }
 
   private toggleMute(): void {
@@ -235,15 +248,16 @@ export class Game {
     this.city.update(this.elapsed);
 
     if (this.mode === 'TITLE') {
-      this.titleAngle += dt * 0.14;
-      const cx = roadCenterCoord(GRID_BLOCKS - 1);
-      const cz = roadCenterCoord(3);
+      // Orbit cinematically around Jhumka Tiraha landmark!
+      this.titleAngle += dt * 0.22;
+      const cx = blockCenterCoord(1);
+      const cz = blockCenterCoord(1);
       this.camera.position.set(
-        cx + Math.cos(this.titleAngle) * 108,
-        52 + Math.sin(this.elapsed * 0.35) * 6,
-        cz + Math.sin(this.titleAngle) * 108
+        cx + Math.cos(this.titleAngle) * 56,
+        28 + Math.sin(this.elapsed * 0.35) * 4,
+        cz + Math.sin(this.titleAngle) * 56
       );
-      this.camera.lookAt(cx - 8, 12, cz);
+      this.camera.lookAt(cx, 7, cz);
       this.updateTrafficAndNPCsAmbient(dt);
     } else if (this.mode === 'PLAYING') {
       this.updatePlaying(dt);
@@ -254,7 +268,6 @@ export class Game {
       this.audio.updateContinuous(dt, false, 0, 999);
     }
 
-    // Keep shadow map centered around player so shadows stay crisp across the entire city
     this.sunLight.position.set(this.player.pos.x + 70, 105, this.player.pos.z - 80);
     this.sunLight.target.position.copy(this.player.pos);
 
@@ -284,7 +297,6 @@ export class Game {
   }
 
   private updatePlaying(dt: number): void {
-    // Quick hotkeys
     if (this.input.wasPressed('KeyM')) this.toggleMute();
     if (this.input.wasPressed('Tab')) {
       this.showAiLabels = !this.showAiLabels;
@@ -296,7 +308,6 @@ export class Game {
       if (this.toastTimer <= 0) this.toastText = null;
     }
 
-    // Mouse camera orbit
     const mouse = this.input.consumeMouse();
     if (mouse.dragging) {
       this.camYaw -= mouse.dx * 0.0055;
@@ -306,10 +317,14 @@ export class Game {
       this.camDist = THREE.MathUtils.clamp(this.camDist + mouse.wheel * 0.012, 7.5, 22);
     }
 
-    // Enter / Exit Vehicle (F or E)
-    const interactPressed = this.input.wasPressed('KeyF') || this.input.wasPressed('KeyE');
+    // Enter / Exit Vehicle (Keyboard F/E OR mobile button)
+    const interactPressed =
+      this.input.wasPressed('KeyF') ||
+      this.input.wasPressed('KeyE') ||
+      this.input.consumeVirtual('interact');
+
     let nearestVeh: Vehicle | null = null;
-    let nearestDist = 4.6;
+    let nearestDist = 4.9;
     if (!this.player.currentVehicle) {
       for (const v of this.vehicles) {
         const d = Math.hypot(v.pos.x - this.player.pos.x, v.pos.z - this.player.pos.z);
@@ -324,9 +339,9 @@ export class Game {
         this.player.enterVehicle(nearestVeh);
         this.audio.unlock();
         if (wasCop) {
-          this.raiseHeat(28, 'Stole a VCPD Cruiser!');
+          this.raiseHeat(28, 'Stole a UP Police 112 Cruiser!');
         } else if (wasAiTraffic) {
-          this.raiseHeat(16, 'Carjacking reported!');
+          this.raiseHeat(16, 'Carjacking reported in Bareilly!');
           this.alertNearbyNPCs(nearestVeh.pos, 26, 0.85);
         } else {
           this.showToast(`Entered ${nearestVeh.name}`);
@@ -336,7 +351,6 @@ export class Game {
       this.player.exitVehicle();
     }
 
-    // Update Player or Player's Vehicle
     const curVeh = this.player.currentVehicle;
     if (curVeh) {
       const throttle = this.input.moveForward;
@@ -349,20 +363,17 @@ export class Game {
       curVeh.updateVisuals(dt);
       this.player.syncToVehicle();
 
-      // Horn (scares nearby AI NPCs!)
-      if (this.input.wasPressed('KeyH')) {
+      if (this.input.wasPressed('KeyH') || this.input.consumeVirtual('horn')) {
         this.audio.playHorn();
         this.alertNearbyNPCs(curVeh.pos, 20, 0.65);
       }
 
-      // Reset/unstuck flip
-      if (this.input.wasPressed('KeyR')) {
+      if (this.input.wasPressed('KeyR') || this.input.consumeVirtual('reset')) {
         curVeh.vel.set(0, 0, 0);
         curVeh.pos.y = 0;
         this.showToast('Vehicle stabilized');
       }
 
-      // Gently align camera behind moving car when not manually dragging
       if (!mouse.dragging && Math.abs(curVeh.speed) > 1.5) {
         const targetYaw = curVeh.heading + Math.PI;
         let diff = targetYaw - this.camYaw;
@@ -371,29 +382,22 @@ export class Game {
         this.camYaw += diff * Math.min(1, dt * 4.5);
       }
     } else {
+      const jumpPressed = this.input.wasPressed('Space') || this.input.consumeVirtual('jump');
       this.player.updateOnFoot(
         dt,
         this.input.moveForward,
         this.input.moveRight,
         this.input.sprint,
-        this.input.wasPressed('Space'),
+        jumpPressed,
         this.camYaw + Math.PI,
         this.city.colliders
       );
     }
 
-    // Update AI Traffic
     for (const ai of this.trafficAIs) {
-      ai.update(
-        dt,
-        this.vehicles,
-        this.player.pos,
-        Boolean(curVeh),
-        this.city.colliders
-      );
+      ai.update(dt, this.vehicles, this.player.pos, Boolean(curVeh), this.city.colliders);
     }
 
-    // Update AI Police & Line-of-Sight
     let policeHaveLOS = false;
     let nearestSirenDist = 999;
     let closeCopCount = 0;
@@ -422,17 +426,15 @@ export class Game {
 
     const evaded = this.wanted.update(dt, policeHaveLOS, this.elapsed);
     if (evaded) {
-      this.player.cash += 250;
-      this.showToast('EVADED VCPD! +$250 bonus', 3.4);
+      this.player.cash += 500;
+      this.showToast('EVADED UP POLICE! +₹500 bonus', 3.4);
     }
 
-    // Dynamically escalate police count to match wanted level
     const desiredCops = this.wanted.targetPoliceCount;
     if (this.policeAIs.length < desiredCops && this.wanted.stars > 0) {
       this.spawnExtraPoliceNearEdge();
     }
 
-    // Check Busted condition (boxed in while stopped near police)
     const playerSpeed = Math.hypot(this.player.vel.x, this.player.vel.z);
     if (this.wanted.stars > 0 && closeCopCount > 0 && playerSpeed < 3.2) {
       this.bustedTimer += dt;
@@ -443,10 +445,8 @@ export class Game {
       this.bustedTimer = Math.max(0, this.bustedTimer - dt * 1.6);
     }
 
-    // Solve Vehicle-to-Vehicle collisions
     this.solveVehicleCollisions();
 
-    // Update AI NPCs & check collisions/attacks
     for (const npc of this.npcs) {
       const { attackPlayer } = npc.update(
         dt,
@@ -467,8 +467,8 @@ export class Game {
         if (d < 2.2) {
           npc.knockback(curVeh.pos, Math.abs(curVeh.speed) * 0.65);
           this.audio.playCrash(0.45);
-          this.player.cash += 50;
-          this.raiseHeat(14, 'Hit-and-run witness alerted VCPD!');
+          this.player.cash += 100;
+          this.raiseHeat(14, 'Witness alerted UP Police!');
           this.alertNearbyNPCs(npc.pos, 32, 1.0);
           for (const t of this.trafficAIs) {
             if (Math.hypot(t.vehicle.pos.x - npc.pos.x, t.vehicle.pos.z - npc.pos.z) < 28) {
@@ -479,7 +479,6 @@ export class Game {
       }
     }
 
-    // Update Camera
     const targetPos = this.player.pos;
     const speedRatio = curVeh ? Math.min(1, Math.abs(curVeh.speed) / curVeh.maxSpeed) : 0;
     const dist = curVeh ? Math.max(10.5, this.camDist) + speedRatio * 3.8 : 7.8;
@@ -496,12 +495,10 @@ export class Game {
     this.camLookAt.lerp(lookTarget, Math.min(1, dt * 12));
     this.camera.lookAt(this.camLookAt);
 
-    // Dynamic speed FOV
     const desiredFov = 60 + speedRatio * 14;
     this.camera.fov = THREE.MathUtils.lerp(this.camera.fov, desiredFov, Math.min(1, dt * 6));
     this.camera.updateProjectionMatrix();
 
-    // Audio
     this.audio.updateContinuous(dt, Boolean(curVeh), speedRatio, nearestSirenDist);
   }
 
@@ -569,7 +566,7 @@ export class Game {
             if (playerInvolved && -vn > 5.5) {
               this.audio.playCrash(Math.min(1, -vn / 24));
               if (other && other.kind === 'police') {
-                this.raiseHeat(18, 'Rammed a VCPD Cruiser!');
+                this.raiseHeat(18, 'Rammed UP Police 112!');
               } else if (other && -vn > 11) {
                 this.raiseHeat(8, 'Major traffic collision!');
               }
@@ -583,13 +580,15 @@ export class Game {
   private pushHudSnapshot(): void {
     const curVeh = this.player.currentVehicle;
     let prompt: string | null = null;
+    let nearVehicle = false;
     if (this.mode === 'PLAYING') {
       if (curVeh) {
         prompt = `[F] Exit ${curVeh.name}`;
       } else {
         for (const v of this.vehicles) {
-          if (Math.hypot(v.pos.x - this.player.pos.x, v.pos.z - this.player.pos.z) < 4.6) {
+          if (Math.hypot(v.pos.x - this.player.pos.x, v.pos.z - this.player.pos.z) < 4.9) {
             prompt = `[F] Enter ${v.name}`;
+            nearVehicle = true;
             break;
           }
         }
@@ -660,7 +659,7 @@ export class Game {
         ) {
           debugLabels.push({
             worldPos: new THREE.Vector3(c.vehicle.pos.x, 2.8, c.vehicle.pos.z),
-            text: `VCPD: ${c.state}`,
+            text: `UP112: ${c.state}`,
             color: c.state === 'PATROL' ? '#4dabf7' : '#ff3366',
           });
         }
@@ -670,6 +669,7 @@ export class Game {
     this.hud.update(
       {
         mode: this.mode,
+        district: getBareillyDistrict(this.player.pos.x, this.player.pos.z),
         health: this.player.health,
         maxHealth: this.player.maxHealth,
         stamina: this.player.stamina,
@@ -678,6 +678,7 @@ export class Game {
         evading: this.wanted.evading,
         evadeProgress: this.wanted.evadeProgress,
         inVehicle: Boolean(curVeh),
+        nearVehicle,
         vehicleName: curVeh?.name ?? '',
         speedKmh,
         gear,
@@ -686,6 +687,7 @@ export class Game {
         toast: this.toastText,
         muted: this.audio.muted,
         showAiLabels: this.showAiLabels,
+        touchControlsEnabled: this.touchControlsEnabled,
         activePoliceCount: this.policeAIs.filter((c) => c.state !== 'PATROL').length,
         npcStats: { fleeing, curious, confronting, total: this.npcs.length },
         playerPos: { x: this.player.pos.x, z: this.player.pos.z, heading: this.player.heading },
@@ -701,6 +703,7 @@ export class Game {
             chasing: c.state !== 'PATROL',
           })),
         npcBlips: this.npcs.map((n) => ({ x: n.pos.x, z: n.pos.z, state: n.state })),
+        landmarks: this.city.landmarks,
         debugLabels,
       },
       this.camera
