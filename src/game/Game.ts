@@ -121,16 +121,49 @@ export class Game {
     const houseX = roadCenterCoord(1) + 18;
     const houseZ = blockCenterCoord(1);
     this.interiors = new BuildingInteractionEngine(houseX, houseZ);
+    this.interiors.onDrinkChai = () => {
+      if (this.player.cash < 20) return 'Need ₹20 for cutting chai!';
+      this.player.cash -= 20;
+      this.player.health = this.player.maxHealth;
+      this.player.stamina = 100;
+      return 'Cutting chai! HP & Stamina restored (-₹20)';
+    };
+    this.interiors.onClearWanted = () => {
+      if (this.wanted.stars === 0) return 'No active wanted level. Drive safe!';
+      const fine = this.wanted.stars * 250;
+      if (this.player.cash < fine) return `Need ₹${fine} to settle your fine!`;
+      this.player.cash -= fine;
+      this.wanted.reset();
+      return `Fine paid (-₹${fine}). Wanted level cleared!`;
+    };
     this.scene.add(this.interiors.group);
     this.city.colliders.push(...this.interiors.wallColliders);
-    this.city.landmarks.push({
-      id: 'sharma_niwas',
-      name: 'Sharma Niwas (Enterable)',
-      shortLabel: 'SN',
-      x: houseX,
-      z: houseZ,
-      color: '#f4a261',
-    });
+    this.city.landmarks.push(
+      {
+        id: 'sharma_niwas',
+        name: 'Sharma Niwas (Enterable)',
+        shortLabel: 'SN',
+        x: houseX,
+        z: houseZ,
+        color: '#f4a261',
+      },
+      {
+        id: 'gupta_chai',
+        name: 'Gupta Chai Point',
+        shortLabel: 'GC',
+        x: houseX - 1.5,
+        z: houseZ + 14.5,
+        color: '#ffbe0b',
+      },
+      {
+        id: 'up_police_chowki',
+        name: 'UP Police 112 Chowki',
+        shortLabel: 'PS',
+        x: houseX - 1.5,
+        z: houseZ - 14.5,
+        color: '#36e8ff',
+      }
+    );
 
     // Subtle cinematic post-processing (UnrealBloomPass + OutputPass)
     this.postProcessing = new PostProcessingPipeline(this.renderer, this.scene, this.camera);
@@ -169,11 +202,13 @@ export class Game {
   }
 
   private spawnHeroCars(): void {
-    // Starter sports car & iconic 3-wheel Bareilly Auto right next to Jhumka Tiraha!
+    // Starter sports car, Bareilly Auto, Royal Enfield 350 & Mahindra Thar 4x4 right near Jhumka Tiraha & Sharma Niwas!
     const jhumkaRoadX = roadCenterCoord(1);
     const jhumkaRoadZ = roadCenterCoord(2);
     this.addVehicle(new Vehicle('coupe', jhumkaRoadX - LANE_OFFSET, jhumkaRoadZ + 2, Math.PI, 0xff6b00));
     this.addVehicle(new Vehicle('taxi', jhumkaRoadX + LANE_OFFSET + 1.2, jhumkaRoadZ - 3.5, Math.PI));
+    this.addVehicle(new Vehicle('bike', jhumkaRoadX + LANE_OFFSET + 3.2, blockCenterCoord(1) + 2, Math.PI, 0x111318));
+    this.addVehicle(new Vehicle('suv', jhumkaRoadX + LANE_OFFSET + 1.2, blockCenterCoord(1) - 10, Math.PI, 0x9b2226));
 
     // Cabrio near Civil Lines / Gandhi Udyan
     this.addVehicle(
@@ -358,11 +393,14 @@ export class Game {
       this.input.wasPressed('KeyF') ||
       this.input.consumeVirtual('interact');
 
-    // Building & Interior Interaction (E key)
+    // Building & Interior Interaction (E key or mobile USE button)
     this.activeInteractPrompt = !this.player.currentVehicle
       ? this.interiors.getNearestPrompt(this.player.pos)
       : null;
-    if (this.activeInteractPrompt && this.input.wasPressed('KeyE')) {
+    if (
+      this.activeInteractPrompt &&
+      (this.input.wasPressed('KeyE') || this.input.consumeVirtual('use'))
+    ) {
       const msg = this.activeInteractPrompt.onInteract();
       this.audio.playAlert();
       this.showToast(msg, 2.8);

@@ -665,6 +665,11 @@ body,
   border-color: rgba(255, 200, 44, 0.6);
 }
 
+.sl-tbtn-use {
+  border-color: rgba(54, 232, 255, 0.72);
+  color: #36e8ff;
+}
+
 .sl-tbtn-accent.is-ready {
   background: linear-gradient(135deg, #ff9933, #ffd43b);
   color: #101420;

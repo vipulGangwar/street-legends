@@ -135,11 +135,11 @@ export class InputManager {
     }
   };
 
-  public triggerVirtual(action: 'interact' | 'jump' | 'horn' | 'reset'): void {
+  public triggerVirtual(action: 'interact' | 'use' | 'jump' | 'horn' | 'reset'): void {
     this.virtualTriggers.add(action);
   }
 
-  public consumeVirtual(action: 'interact' | 'jump' | 'horn' | 'reset'): boolean {
+  public consumeVirtual(action: 'interact' | 'use' | 'jump' | 'horn' | 'reset'): boolean {
     if (this.virtualTriggers.has(action)) {
       this.virtualTriggers.delete(action);
       return true;

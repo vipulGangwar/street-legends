@@ -161,8 +161,9 @@ export class HudManager {
 
           <div class="sl-touch-actions" id="sl-foot-actions">
             <button class="sl-tbtn sl-tbtn-accent" id="sl-tbtn-enter">CAR</button>
+            <button class="sl-tbtn sl-tbtn-use" id="sl-tbtn-use">USE</button>
             <button class="sl-tbtn" id="sl-tbtn-jump">JUMP</button>
-            <button class="sl-tbtn sl-tbtn-wide" id="sl-tbtn-sprint">RUN</button>
+            <button class="sl-tbtn" id="sl-tbtn-sprint">RUN</button>
           </div>
 
           <div class="sl-touch-actions sl-car-actions" id="sl-car-actions">
@@ -347,7 +348,7 @@ export class HudManager {
       btn.addEventListener('mouseleave', end);
     };
 
-    const bindTap = (selector: string, action: 'interact' | 'jump' | 'horn') => {
+    const bindTap = (selector: string, action: 'interact' | 'use' | 'jump' | 'horn') => {
       const btn = this.root.querySelector(selector) as HTMLButtonElement;
       const tap = (e: Event) => {
         e.preventDefault();
@@ -364,6 +365,7 @@ export class HudManager {
     bindHold('#sl-tbtn-drift', (v) => (this.input.virtualHandbrake = v));
 
     bindTap('#sl-tbtn-enter', 'interact');
+    bindTap('#sl-tbtn-use', 'use');
     bindTap('#sl-tbtn-exit', 'interact');
     bindTap('#sl-tbtn-jump', 'jump');
     bindTap('#sl-tbtn-horn', 'horn');

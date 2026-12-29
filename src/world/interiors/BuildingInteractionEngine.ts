@@ -7,7 +7,7 @@ export interface InteractionPoint {
   label: string;
   worldPos: THREE.Vector3;
   radius: number;
-  kind: 'door' | 'light_switch' | 'tv' | 'bed';
+  kind: 'door' | 'light_switch' | 'tv' | 'bed' | 'chai' | 'police_desk';
   onInteract: () => string;
 }
 
@@ -24,14 +24,18 @@ export interface BuildingRecord {
 
 /**
  * Reusable Building Interaction Engine.
- * Builds a fully enterable, richly furnished 2-floor Bareilly residence ("Sharma Niwas")
- * with hinged animated entrance door, living room, kitchen, staircase, 2nd floor bedroom,
- * terrace balcony, ceiling fan, interactive lights, and real interior wall/floor collisions.
+ * Builds enterable Bareilly buildings:
+ *  - Sharma Niwas (2-floor residence with door, lights, TV, stairs, bedroom, balcony)
+ *  - Gupta Chai Point (enterable cafe to restore HP & stamina)
+ *  - UP Police 112 Chowki (enterable police outpost to clear wanted stars for a fine)
  */
 export class BuildingInteractionEngine {
   public group = new THREE.Group();
   public registry: BuildingRecord[] = [];
   public wallColliders: AABB[] = [];
+
+  public onDrinkChai: (() => string) | null = null;
+  public onClearWanted: (() => string) | null = null;
 
   private doorPivot: THREE.Group | null = null;
   private isDoorOpen = false;
@@ -51,6 +55,10 @@ export class BuildingInteractionEngine {
   constructor(originX: number, originZ: number) {
     this.houseOrigin.set(originX, 0, originZ);
     this.buildEnterableResidence(originX, originZ);
+    // Add Gupta Chai Point right south of Sharma Niwas along the same Civil Lines street!
+    this.buildChaiCafe(originX - 1.5, originZ + 14.5);
+    // Add UP Police 112 Chowki right north of Sharma Niwas on the same corner!
+    this.buildPoliceChowki(originX - 1.5, originZ - 14.5);
   }
 
   private buildEnterableResidence(ox: number, oz: number): void {
@@ -463,5 +471,230 @@ export class BuildingInteractionEngine {
       }
     }
     return best;
+  }
+
+  private makeSignPlane(title: string, subtitle: string, bg: string, accent: string, w = 3.8, h = 0.95): THREE.Mesh {
+    const c = document.createElement('canvas');
+    c.width = 512;
+    c.height = 128;
+    const ctx = c.getContext('2d')!;
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 512, 128);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 8;
+    ctx.strokeRect(8, 8, 496, 112);
+    ctx.fillStyle = accent;
+    ctx.font = 'bold 38px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(title, 256, 62);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '22px sans-serif';
+    ctx.fillText(subtitle, 256, 98);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
+  }
+
+  private buildChaiCafe(ox: number, oz: number): void {
+    const tex = ProceduralPBRTextures.get();
+    const w = 10;
+    const d = 9;
+    const h = 3.8;
+    const wt = 0.3;
+    const root = new THREE.Group();
+    root.position.set(ox, 0, oz);
+    this.group.add(root);
+
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: 0xe9c496,
+      map: tex.stuccoMap,
+      roughness: 0.82,
+    });
+    const awningMat = new THREE.MeshStandardMaterial({ color: 0xff7b00, roughness: 0.6 });
+    const floorMat = new THREE.MeshStandardMaterial({ map: tex.marbleFloorMap, roughness: 0.35 });
+    const woodMat = new THREE.MeshStandardMaterial({ map: tex.woodMap, roughness: 0.5 });
+
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(w, 0.24, d), floorMat);
+    floor.position.y = 0.12;
+    floor.receiveShadow = true;
+    root.add(floor);
+
+    const addW = (lx: number, lz: number, sx: number, sz: number) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(sx, h, sz), wallMat);
+      m.position.set(lx, h / 2, lz);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      root.add(m);
+      this.wallColliders.push({
+        minX: ox + lx - sx / 2,
+        maxX: ox + lx + sx / 2,
+        minZ: oz + lz - sz / 2,
+        maxZ: oz + lz + sz / 2,
+        height: h,
+        kind: 'building',
+      });
+    };
+    addW(w / 2 - wt / 2, 0, wt, d); // back (+X)
+    addW(0, -d / 2 + wt / 2, w, wt); // north
+    addW(0, d / 2 - wt / 2, w, wt); // south
+    // Open front entrance facing -X (road)
+    addW(-w / 2 + wt / 2, -3.1, wt, 2.8);
+    addW(-w / 2 + wt / 2, 3.1, wt, 2.8);
+
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.34, d + 0.6), wallMat);
+    roof.position.y = h + 0.17;
+    roof.castShadow = true;
+    root.add(roof);
+
+    // Vibrant orange chai stall awning
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(2.4, 0.18, d - 0.6), awningMat);
+    awning.position.set(-w / 2 - 1.1, 3.1, 0);
+    awning.rotation.z = 0.18;
+    root.add(awning);
+
+    const sign = this.makeSignPlane('GUPTA CHAI POINT', 'CUTTING CHAI · [E]', '#2b1b12', '#ffbe0b', 4.2, 1.0);
+    sign.position.set(-w / 2 - 0.12, 3.7, 0);
+    sign.rotation.y = -Math.PI / 2;
+    root.add(sign);
+
+    // Wooden service counter + brass kettle
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(1.1, 1.0, 5.2), woodMat);
+    counter.position.set(1.8, 0.72, 0);
+    root.add(counter);
+    const kettle = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.28, 0.34, 0.45, 10),
+      new THREE.MeshStandardMaterial({ color: 0xffc82c, metalness: 0.85, roughness: 0.25 })
+    );
+    kettle.position.set(1.8, 1.45, 0.6);
+    root.add(kettle);
+
+    // Cafe tables & stools
+    for (const tz of [-2.4, 2.4]) {
+      const tbl = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.72, 1.2), woodMat);
+      tbl.position.set(-1.8, 0.58, tz);
+      root.add(tbl);
+    }
+
+    const light = new THREE.PointLight(0xffd699, 2.0, 14);
+    light.position.set(0, 2.9, 0);
+    root.add(light);
+
+    const counterPos = new THREE.Vector3(ox + 0.4, 1.0, oz);
+    this.registry.push({
+      buildingId: 'gupta_chai_01',
+      name: 'Gupta Chai Point',
+      coordinates: { x: ox, z: oz },
+      buildingType: 'cafe',
+      floorCount: 1,
+      entrancePosition: new THREE.Vector3(ox - w / 2 - 1, 0, oz),
+      interiorBounds: { minX: ox - w / 2, maxX: ox + w / 2, minZ: oz - d / 2, maxZ: oz + d / 2 },
+      interactionPoints: [
+        {
+          id: 'gc_chai',
+          label: 'Order Cutting Chai (Heal)',
+          worldPos: counterPos,
+          radius: 3.6,
+          kind: 'chai',
+          onInteract: () => this.onDrinkChai?.() ?? 'Fresh cutting chai! HP & Stamina restored.',
+        },
+      ],
+    });
+  }
+
+  private buildPoliceChowki(ox: number, oz: number): void {
+    const tex = ProceduralPBRTextures.get();
+    const w = 10;
+    const d = 9;
+    const h = 3.9;
+    const wt = 0.3;
+    const root = new THREE.Group();
+    root.position.set(ox, 0, oz);
+    this.group.add(root);
+
+    const wallMat = new THREE.MeshStandardMaterial({
+      color: 0xeef3f9,
+      map: tex.stuccoMap,
+      roughness: 0.78,
+    });
+    const blueMat = new THREE.MeshStandardMaterial({ color: 0x1d3557, roughness: 0.55 });
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xd62828, roughness: 0.55 });
+    const floorMat = new THREE.MeshStandardMaterial({ map: tex.marbleFloorMap, roughness: 0.4 });
+    const woodMat = new THREE.MeshStandardMaterial({ map: tex.woodMap, roughness: 0.55 });
+
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(w, 0.24, d), floorMat);
+    floor.position.y = 0.12;
+    floor.receiveShadow = true;
+    root.add(floor);
+
+    const addW = (lx: number, lz: number, sx: number, sz: number) => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(sx, h, sz), wallMat);
+      m.position.set(lx, h / 2, lz);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      root.add(m);
+      this.wallColliders.push({
+        minX: ox + lx - sx / 2,
+        maxX: ox + lx + sx / 2,
+        minZ: oz + lz - sz / 2,
+        maxZ: oz + lz + sz / 2,
+        height: h,
+        kind: 'building',
+      });
+    };
+    addW(w / 2 - wt / 2, 0, wt, d);
+    addW(0, -d / 2 + wt / 2, w, wt);
+    addW(0, d / 2 - wt / 2, w, wt);
+    addW(-w / 2 + wt / 2, -3.1, wt, 2.8);
+    addW(-w / 2 + wt / 2, 3.1, wt, 2.8);
+
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, 0.34, d + 0.6), blueMat);
+    roof.position.y = h + 0.17;
+    root.add(roof);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(w + 0.25, 0.35, d + 0.25), redMat);
+    stripe.position.y = 2.6;
+    root.add(stripe);
+
+    const sign = this.makeSignPlane('UP POLICE 112', 'CLEAR WANTED · [E]', '#10213d', '#36e8ff', 4.4, 1.0);
+    sign.position.set(-w / 2 - 0.16, 3.7, 0);
+    sign.rotation.y = -Math.PI / 2;
+    root.add(sign);
+
+    // Duty Officer Desk
+    const desk = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.95, 3.6), woodMat);
+    desk.position.set(1.5, 0.68, -1.0);
+    root.add(desk);
+
+    // Holding Cell Bars in back corner
+    const barMat = new THREE.MeshStandardMaterial({ color: 0x3b4252, metalness: 0.85, roughness: 0.3 });
+    for (let i = 0; i < 6; i++) {
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, h - 0.5, 6), barMat);
+      bar.position.set(2.2, h / 2, 1.4 + i * 0.52);
+      root.add(bar);
+    }
+
+    const light = new THREE.PointLight(0xd9eeff, 2.0, 14);
+    light.position.set(0, 3.0, 0);
+    root.add(light);
+
+    const deskPos = new THREE.Vector3(ox + 0.3, 1.0, oz - 1.0);
+    this.registry.push({
+      buildingId: 'up_police_chowki_01',
+      name: 'UP Police 112 Chowki',
+      coordinates: { x: ox, z: oz },
+      buildingType: 'office',
+      floorCount: 1,
+      entrancePosition: new THREE.Vector3(ox - w / 2 - 1, 0, oz),
+      interiorBounds: { minX: ox - w / 2, maxX: ox + w / 2, minZ: oz - d / 2, maxZ: oz + d / 2 },
+      interactionPoints: [
+        {
+          id: 'up_clear',
+          label: 'Pay Fine (Clear Wanted)',
+          worldPos: deskPos,
+          radius: 3.6,
+          kind: 'police_desk',
+          onInteract: () => this.onClearWanted?.() ?? 'Wanted level cleared.',
+        },
+      ],
+    });
   }
 }

@@ -35,7 +35,7 @@ export interface LandmarkDef {
   color: string;
 }
 
-export type VehicleKind = 'coupe' | 'convertible' | 'muscle' | 'sedan' | 'suv' | 'taxi' | 'police';
+export type VehicleKind = 'coupe' | 'convertible' | 'muscle' | 'sedan' | 'suv' | 'taxi' | 'police' | 'bike';
 
 export type NPCState = 'WANDER' | 'CROSS_ROAD' | 'FLEE' | 'CURIOUS' | 'CONFRONT' | 'STUNNED';
 
