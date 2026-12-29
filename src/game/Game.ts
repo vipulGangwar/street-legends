@@ -19,6 +19,9 @@ import { Vehicle } from './entities/Vehicle';
 import { DebugLabel, GameMode, VehicleKind } from './types';
 import { MissionHudInfo, MissionSystem } from './MissionSystem';
 import { WantedSystem } from './WantedSystem';
+import { PostProcessingPipeline } from '../rendering/PostProcessing';
+import { BuildingInteractionEngine, InteractionPoint } from '../world/interiors/BuildingInteractionEngine';
+import { BAREILLY_GEO_DATASET } from '../world/gis/BareillyGIS';
 
 export class Game {
   private canvas: HTMLCanvasElement;
@@ -33,6 +36,9 @@ export class Game {
   private hud: HudManager;
   private wanted: WantedSystem;
   private missions: MissionSystem;
+  private interiors: BuildingInteractionEngine;
+  private postProcessing: PostProcessingPipeline;
+  private activeInteractPrompt: InteractionPoint | null = null;
   private currentMissionHud: MissionHudInfo | null = null;
   private nextMissionDelay = 0;
   private player: Player;
@@ -110,6 +116,25 @@ export class Game {
     this.city = new CityBuilder();
     this.city.build();
     this.scene.add(this.city.group);
+
+    // Fully enterable 2-floor Bareilly residence "Sharma Niwas" right across from Jhumka Tiraha!
+    const houseX = roadCenterCoord(1) + 18;
+    const houseZ = blockCenterCoord(1);
+    this.interiors = new BuildingInteractionEngine(houseX, houseZ);
+    this.scene.add(this.interiors.group);
+    this.city.colliders.push(...this.interiors.wallColliders);
+    this.city.landmarks.push({
+      id: 'sharma_niwas',
+      name: 'Sharma Niwas (Enterable)',
+      shortLabel: 'SN',
+      x: houseX,
+      z: houseZ,
+      color: '#f4a261',
+    });
+
+    // Subtle cinematic post-processing (UnrealBloomPass + OutputPass)
+    this.postProcessing = new PostProcessingPipeline(this.renderer, this.scene, this.camera);
+    void BAREILLY_GEO_DATASET;
 
     this.hud = new HudManager(hudRoot, this.city.footprints, this.input);
     this.hud.onStartClick = () => this.startGame();
@@ -247,6 +272,7 @@ export class Game {
     this.camera.aspect = window.innerWidth / window.innerHeight;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(window.innerWidth, window.innerHeight);
+    this.postProcessing.resize(window.innerWidth, window.innerHeight);
   };
 
   private loop = (now: number): void => {
@@ -255,6 +281,7 @@ export class Game {
     this.elapsed += dt;
 
     this.city.update(this.elapsed);
+    this.interiors.update(dt);
 
     if (this.mode === 'TITLE') {
       // Orbit cinematically around Jhumka Tiraha landmark!
@@ -280,7 +307,7 @@ export class Game {
     this.sunLight.position.set(this.player.pos.x + 70, 105, this.player.pos.z - 80);
     this.sunLight.target.position.copy(this.player.pos);
 
-    this.renderer.render(this.scene, this.camera);
+    this.postProcessing.render(this.renderer, this.scene, this.camera);
     this.pushHudSnapshot();
     this.input.endFrame();
     requestAnimationFrame(this.loop);
@@ -326,11 +353,20 @@ export class Game {
       this.camDist = THREE.MathUtils.clamp(this.camDist + mouse.wheel * 0.012, 7.5, 22);
     }
 
-    // Enter / Exit Vehicle (Keyboard F/E OR mobile button)
+    // Enter / Exit Vehicle (F or mobile CAR button)
     const interactPressed =
       this.input.wasPressed('KeyF') ||
-      this.input.wasPressed('KeyE') ||
       this.input.consumeVirtual('interact');
+
+    // Building & Interior Interaction (E key)
+    this.activeInteractPrompt = !this.player.currentVehicle
+      ? this.interiors.getNearestPrompt(this.player.pos)
+      : null;
+    if (this.activeInteractPrompt && this.input.wasPressed('KeyE')) {
+      const msg = this.activeInteractPrompt.onInteract();
+      this.audio.playAlert();
+      this.showToast(msg, 2.8);
+    }
 
     let nearestVeh: Vehicle | null = null;
     let nearestDist = 4.9;
@@ -392,6 +428,11 @@ export class Game {
       }
     } else {
       const jumpPressed = this.input.wasPressed('Space') || this.input.consumeVirtual('jump');
+      const floorY = this.interiors.getFloorHeightAt(
+        this.player.pos.x,
+        this.player.pos.z,
+        this.player.pos.y
+      );
       this.player.updateOnFoot(
         dt,
         this.input.moveForward,
@@ -399,7 +440,8 @@ export class Game {
         this.input.sprint,
         jumpPressed,
         this.camYaw + Math.PI,
-        this.city.colliders
+        this.city.colliders,
+        floorY
       );
     }
 
@@ -621,6 +663,8 @@ export class Game {
     if (this.mode === 'PLAYING') {
       if (curVeh) {
         prompt = `[F] Exit ${curVeh.name}`;
+      } else if (this.activeInteractPrompt) {
+        prompt = `[E] ${this.activeInteractPrompt.label}`;
       } else {
         for (const v of this.vehicles) {
           if (Math.hypot(v.pos.x - this.player.pos.x, v.pos.z - this.player.pos.z) < 4.9) {

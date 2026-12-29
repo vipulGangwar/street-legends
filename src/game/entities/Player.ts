@@ -89,7 +89,8 @@ export class Player {
     sprint: boolean,
     jumpPressed: boolean,
     cameraYaw: number,
-    colliders: AABB[]
+    colliders: AABB[],
+    floorHeight = 0
   ): void {
     const isMoving = Math.abs(moveForward) > 0.05 || Math.abs(moveRight) > 0.05;
     const canSprint = sprint && this.stamina > 8 && isMoving;
@@ -127,15 +128,15 @@ export class Player {
       this.vel.z *= Math.max(0, 1 - 14 * dt);
     }
 
-    // Jump
+    // Jump & walk on ground / stairs / 2nd floor
     if (jumpPressed && this.grounded) {
       this.vy = 7.4;
       this.grounded = false;
     }
     this.vy -= 20 * dt;
     this.pos.y += this.vy * dt;
-    if (this.pos.y <= 0) {
-      this.pos.y = 0;
+    if (this.pos.y <= floorHeight) {
+      this.pos.y = floorHeight;
       this.vy = 0;
       this.grounded = true;
     }

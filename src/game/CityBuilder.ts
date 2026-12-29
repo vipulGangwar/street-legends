@@ -19,6 +19,8 @@ import {
   roadCenterCoord,
 } from './config';
 import { AABB, BuildingFootprint, LandmarkDef, RoadNode } from './types';
+import { ProceduralPBRTextures } from '../rendering/ProceduralPBRTextures';
+import { CinematicSky } from '../rendering/CinematicSky';
 
 function seededRandom(seed: number): () => number {
   let s = seed >>> 0;
@@ -35,6 +37,7 @@ export class CityBuilder {
   public landmarks: LandmarkDef[] = [];
   public roadNodes: RoadNode[] = [];
   public waterMesh!: THREE.Mesh;
+  private sky: CinematicSky | null = null;
   private jhumkaPivot: THREE.Object3D | null = null;
   private trainGroup: THREE.Group | null = null;
   private trainX = -260;
@@ -51,6 +54,9 @@ export class CityBuilder {
   }
 
   public update(elapsed: number): void {
+    if (this.sky) {
+      this.sky.update(elapsed);
+    }
     if (this.waterMesh) {
       this.waterMesh.position.y = -0.35 + Math.sin(elapsed * 1.2) * 0.12;
     }
@@ -69,52 +75,22 @@ export class CityBuilder {
   }
 
   private buildSkyDome(): void {
-    const skyGeo = new THREE.SphereGeometry(620, 24, 16);
-    const skyMat = new THREE.ShaderMaterial({
-      side: THREE.BackSide,
-      depthWrite: false,
-      uniforms: {
-        topColor: { value: new THREE.Color(PALETTE.skyTop) },
-        midColor: { value: new THREE.Color(0x8ec5f0) },
-        horizonColor: { value: new THREE.Color(PALETTE.skyHorizon) },
-        sunDir: { value: new THREE.Vector3(0.55, 0.4, -0.68).normalize() },
-      },
-      vertexShader: `
-        varying vec3 vWorldPos;
-        void main() {
-          vec4 wp = modelMatrix * vec4(position, 1.0);
-          vWorldPos = wp.xyz;
-          gl_Position = projectionMatrix * viewMatrix * wp;
-        }
-      `,
-      fragmentShader: `
-        uniform vec3 topColor;
-        uniform vec3 midColor;
-        uniform vec3 horizonColor;
-        uniform vec3 sunDir;
-        varying vec3 vWorldPos;
-        void main() {
-          vec3 dir = normalize(vWorldPos);
-          float h = clamp(dir.y, 0.0, 1.0);
-          vec3 col = mix(horizonColor, midColor, smoothstep(0.0, 0.3, h));
-          col = mix(col, topColor, smoothstep(0.24, 0.88, h));
-          float sunDot = max(dot(dir, sunDir), 0.0);
-          col += vec3(1.0, 0.92, 0.72) * pow(sunDot, 220.0) * 1.3;
-          col += vec3(1.0, 0.8, 0.56) * pow(sunDot, 11.0) * 0.25;
-          gl_FragColor = vec4(col, 1.0);
-        }
-      `,
-    });
-    this.group.add(new THREE.Mesh(skyGeo, skyMat));
+    this.sky = new CinematicSky();
+    this.group.add(this.sky.mesh);
   }
 
   private buildGroundAndRoads(): void {
+    const tex = ProceduralPBRTextures.get();
     const citySize = HALF_CITY * 2;
     const asphaltGeo = new THREE.PlaneGeometry(citySize + 90, citySize + 90);
     const asphaltMat = new THREE.MeshStandardMaterial({
-      color: PALETTE.asphalt,
-      roughness: 0.9,
-      metalness: 0.04,
+      color: 0xffffff,
+      map: tex.asphaltMap,
+      roughnessMap: tex.asphaltRoughness,
+      bumpMap: tex.asphaltBump,
+      bumpScale: 0.04,
+      roughness: 0.78,
+      metalness: 0.14,
     });
     const asphalt = new THREE.Mesh(asphaltGeo, asphaltMat);
     asphalt.rotation.x = -Math.PI / 2;
@@ -394,9 +370,13 @@ export class CityBuilder {
   }
 
   private buildCityBlocks(): void {
+    const tex = ProceduralPBRTextures.get();
     const sidewalkMat = new THREE.MeshStandardMaterial({
-      color: PALETTE.sidewalk,
-      roughness: 0.88,
+      color: 0xffffff,
+      map: tex.sidewalkMap,
+      bumpMap: tex.sidewalkBump,
+      bumpScale: 0.04,
+      roughness: 0.86,
     });
     const lampPoleMat = new THREE.MeshStandardMaterial({
       color: 0x3b4252,
@@ -462,6 +442,14 @@ export class CityBuilder {
         // (3,5): Bareilly Junction Railway Station
         if (bx === 3 && bz === 5) {
           this.buildBareillyJunction(cx, cz);
+          continue;
+        }
+        // (2,1): Enterable 2-Floor Residence "Sharma Niwas" on west road edge + landscaped courtyard
+        if (bx === 2 && bz === 1) {
+          this.addBareillyBuilding(cx + 12, cz - 10, 12, 12, 11, false);
+          this.addBareillyBuilding(cx + 12, cz + 10, 12, 12, 9.5, true);
+          this.addNeemTree(cx - 12, cz + 15, 1.0);
+          this.addNeemTree(cx - 12, cz - 15, 1.0);
           continue;
         }
         // (4,4): Bareilly Cantt Parade Lawn
@@ -865,11 +853,15 @@ export class CityBuilder {
     h: number,
     isBazaar: boolean
   ): void {
+    const tex = ProceduralPBRTextures.get();
     const colorHex = PALETTE.buildings[Math.floor(this.rand() * PALETTE.buildings.length)];
     const bodyMat = new THREE.MeshStandardMaterial({
       color: colorHex,
-      roughness: 0.78,
-      metalness: 0.03,
+      map: tex.stuccoMap,
+      bumpMap: tex.stuccoBump,
+      bumpScale: 0.045,
+      roughness: 0.8,
+      metalness: 0.04,
     });
 
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bodyMat);
