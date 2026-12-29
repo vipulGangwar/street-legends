@@ -1,0 +1,35 @@
+# OS files
+.DS_Store
+Thumbs.db
+*.swp
+*~
+
+# Editors & IDEs
+.vscode/
+.idea/
+*.sublime-*
+
+# Logs & temp files
+*.log
+*.tmp
+temp/
+tmp/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Build & dependency artifacts (JS/TS, Python, C/C++, Godot, Unity)
+node_modules/
+dist/
+build/
+__pycache__/
+*.pyc
+.venv/
+.godot/
+Library/
+Temp/
+Obj/
+Logs/
+UserSettings/
